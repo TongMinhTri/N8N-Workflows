@@ -16,10 +16,10 @@ Kho lưu trữ các kiến trúc workflow tự động hóa ứng dụng AI (n8n
 ## Kiến trúc Luồng xử lý (Workflow Architecture)
 
 ### 1. Hệ thống Tạo Video & Xuất bản Đa nền tảng
-![Sơ đồ workflow tạo video tự động](<Workflow tạo video tự động đăng đa nền tảng.png>)
+![Sơ đồ workflow tạo video tự động](<Workflow tạo video tự động đăng đa nền tảng/Ảnh workflow.png>)
 
 ### 2. Hệ thống Chatbot AI Chăm sóc Khách hàng
-![Sơ đồ workflow chatbot fanpage Facebook](<Workflow chatbot fanpage Facebook.png>)
+![Sơ đồ workflow chatbot fanpage Facebook](<Workflow chatbot fanpage Facebook/Ảnh workflow.png>)
 
 ---
 
