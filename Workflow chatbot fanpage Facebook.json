@@ -1,0 +1,1755 @@
+{
+  "name": "Chatbot fanpage Nhà Máy Xốp",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## NHÂN VIÊN AI CHĂM SÓC KHÁCH HÀNG ",
+        "height": 516,
+        "width": 3188,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        0,
+        16
+      ],
+      "typeVersion": 1,
+      "id": "9373d898-0719-4503-93b2-656552e1eb74",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\n\nconst data = $input.first().json.body;\nconst messages = data.messages;\nconst senderId = data.id;\nconst recipientId = data.recipientId;\n\n// Gộp tin nhắn như cũ\nconst text = messages.map(item => item + '. ').join('');\n\n// Tạo kết nối Redis\nlet senderName = 'bạn';\nconst client = redis.createClient({\n  socket: { host: 'redis', port: 6379, connectTimeout: 10000 },\n  password: 'j@14.123',\n  database: 0\n});\n\nawait client.connect();\n\ntry {\n  const val = await client.get(`fb_sender_name_${senderId}`);\n  if (val) senderName = val;\n} catch (err) {\n  console.log('Không lấy được tên từ Redis:', err.message);\n}\n\nawait client.quit();\n\n// Trả kết quả với senderName là trường riêng\nreturn [{\n  json: {\n    text,\n    id: senderId,\n    recipientId,\n    senderName\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        192
+      ],
+      "id": "6b58f01d-5c30-416a-a788-b4f3eef15df1",
+      "name": "Join message"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        896
+      ],
+      "id": "9af43999-c4ba-41c8-b63e-90cecf02134f",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\nconst axios = require('axios');\n\n// Create Redis client\nconst client = redis.createClient({\n    socket: {\n        host: 'redis',\n        port: 6379,\n        connectTimeout: 10000\n    },\n    password: 'j@14.123',\n    database: 0\n});\n\n// Handle Redis errors\nclient.on('error', (err) => console.log('Redis Client Error:', err.message));\n\n// Debounce state\nlet debounceTimeout = null;\nconst DEBOUNCE_MS = 10000 // thay đổi timeout ở đây\nconst LIST_KEY = $('Webhook').first().json.body.entry[0].messaging[0].sender.id;\nconst WEBHOOK_URL = 'https://ucfexf.ezn8n.com/webhook/37d87b40-34da-431c-be14-dbc799aaa127'; // \n\n// ✳️ 1. Lấy tên người gửi từ node Get Sender Name\nconst senderName = $input.first().json.body.from.name;\n\n// ✳️ 2. Lưu tên người gửi vào Redis (key riêng)\nconst SENDER_NAME_KEY = `fb_sender_name_${LIST_KEY}`;\n\nasync function processMessages() {\n    try {\n        // Read all messages from the list\n        const messages = await client.lRange(LIST_KEY, 0, -1);\n        console.log('Aggregated messages:', messages);\n\n        // Aggregate messages (as an array)\n        const aggregated = messages;\n        if(aggregated.length > 0){\n\n        // Delete the list\n          await client.del(LIST_KEY);\n          console.log(`Deleted list with key \"${LIST_KEY}\"`);\n  \n          // Send aggregated messages to webhook\n          const payload = { messages: aggregated,id:LIST_KEY,recipientId: $('Webhook').first().json.body.entry[0].messaging[0].recipient.id };\n          console.log('Sending to webhook:', payload);\n          const response = await axios.post(WEBHOOK_URL, payload, {\n              headers: { 'Content-Type': 'application/json' }\n          });\n          console.log('Webhook response:', response.status, response.data);\n  \n          // Return result\n          return [{\n              json: {\n                  success: true,\n                  aggregatedMessages: aggregated,\n                  webhookStatus: response.status,\n                  webhookResponse: response.data\n              }\n          }]\n        } else {return {data:\"Made by Nguyễn Anh Tuấn\"}}\n    } catch (err) {\n        console.error('Error processing messages:', err.message);\n        return [{ json: { success: false, error: err.message } }];\n    } finally {\n        // Disconnect\n        await client.quit().catch(() => {});\n    }\n}\n\n// Function to add message and reset debounce\nasync function addMessageAndDebounce(value) {\n    try {\n        // Connect to Redis\n        await client.connect();\n        console.log('Connected to Redis');\n\n        // ✳️ 3. Lưu senderName vào Redis (TTL 5 phút)\n        await client.setEx(SENDER_NAME_KEY, 300, senderName);\n        console.log(`Saved sender name \"${senderName}\" to key \"${SENDER_NAME_KEY}\"`);\n\n        // Add message to list\n        const existing = await client.lRange(LIST_KEY, 0, -1);\nif (!existing.includes(value)) {\n  await client.rPush(LIST_KEY, value);\n  console.log(`Added \\\"${value}\\\" to list with key \\\"${LIST_KEY}\\\"`);\n} else {\n  console.log(`Skipped duplicate message: \\\"${value}\\\"`);\n}\n\n\n        // Clear existing timeout (if any)\n        if (debounceTimeout) {\n            clearTimeout(debounceTimeout);\n            console.log('Reset debounce timeout');\n        }\n\n        // Set new debounce timeout\n        debounceTimeout = setTimeout(async () => {\n            console.log('Debounce timeout triggered by NAT, processing messages...');\n            const result = await processMessages();\n            console.log('Debounce result:', result);\n        }, DEBOUNCE_MS);\n        console.log('Set debounce timeout for 15 seconds');\n\n        // Return immediate acknowledgment\n        return [{ json: { success: true, message: 'Đã chuyển sang redis' } }];\n    } catch (err) {\n        console.error('Error:', err.message);\n        await client.quit().catch(() => {});\n        return [{ json: { success: false, error: err.message } }];\n    }\n}\n\n// Get input message from n8n (assuming input from previous node)\nconst inputMessage = $('Analyze audio').first().json.content.parts[0].text \n\n// Execute\nreturn addMessageAndDebounce(inputMessage);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        752
+      ],
+      "id": "8988f0d4-2670-4ab3-908a-3ba5e92a2683",
+      "name": "Code1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## Webhook Messenger\n",
+        "height": 680,
+        "width": 3188
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        0,
+        544
+      ],
+      "typeVersion": 1,
+      "id": "fb8d891a-3fc0-4b96-b6a3-7d1ac42c8d2a",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Webhook').item.json.body.entry[0].messaging[0].message.mid }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "from"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAPiXkOjwf0BSvwz9f1FwfeGy5bYJOFsS0cEZC2wfJCNmq13FF8aQyoZBNRuiBe1mLAS6JIBQdMZC4muHlKmvfvu2S0tfIRrfx7OSMPo31yQ0YpZB4p0nA3TAsg8MjYEUzsYyhKsf30VFf03ZCzmXrFq094elkzUKSeZCtYRbVBQxqr6YtZAd4m3TIhhu6U79UslZB5A"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        608
+      ],
+      "id": "0630a975-b32b-456a-9bc8-ce8f25fc9802",
+      "name": "Get Sender Name",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1744,
+        1504
+      ],
+      "id": "27d4a1c5-bd01-4d86-a3bf-223f7e8b1d0c",
+      "name": "Loop Over Items",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v22.0/613465982038506/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer EAAIdVhNoVqEBO2jheBV6TZAQ9qYVMuQzea7fKkdI6YKIjUvA6SNq2h7I67ZBz4iZCZC78fNO5KGDBi5IEJVZBv0ehHUq2y0aAdXAN5ygQ5upv2nvDwFZAb1EkZC4QZBejkjTyZAZCwa8MAZAidUnTEePvpdNKnZBF3lkRghV2f1t0NPtJj2e0Lk2TfJmgZCRgCuZBZAOJWfNNQxeBqiIVBDlrzZB"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": {\n    \"id\": \"{{ $('Loop Over Items').item.json.id }}\"\n  },\n  \"message\": {\n    \"text\": {{ JSON.stringify($json.message.replace(/\\\\n\\n/g, '\\n')) }},\n    \"metadata\": \"FROM_AI\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        1520
+      ],
+      "id": "91a5ef5c-a014-4a02-aaad-b56c13d5a8ba",
+      "name": "Send Message",
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1iKCQ7pIx3L-wmvFeV7WcXc7o7yeBKafaeldOXCkftC8",
+          "mode": "list",
+          "cachedResultName": "ID hội thoại Fanpage - Spam khách cũ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iKCQ7pIx3L-wmvFeV7WcXc7o7yeBKafaeldOXCkftC8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Trang tính1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iKCQ7pIx3L-wmvFeV7WcXc7o7yeBKafaeldOXCkftC8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Loop Over Items').item.json.id }}",
+            "timestamp": "={{ new Date()}}",
+            "status": "=Đã nhắn + {{ new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) }}",
+            "Message status": "={{ $('Pick Next Message').item.json.newStatus }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message status",
+              "displayName": "Message status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2224,
+        1520
+      ],
+      "id": "44541446-2c67-4cdc-bef4-da9004389bea",
+      "name": "Update status",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "17LTuBgZ2C-xgHGW8Gd_8MnpQC21FdJJ3K9aI3hgGffg",
+          "mode": "list",
+          "cachedResultName": "Spam Message",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17LTuBgZ2C-xgHGW8Gd_8MnpQC21FdJJ3K9aI3hgGffg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Trang tính1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17LTuBgZ2C-xgHGW8Gd_8MnpQC21FdJJ3K9aI3hgGffg/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1008,
+        1504
+      ],
+      "id": "1a3e8f60-e9d3-4642-a3f9-9e4f11485d77",
+      "name": "Get Message",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "## NHẮN LẠI KHÁCH CŨ",
+        "height": 640,
+        "width": 3188,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        0,
+        1248
+      ],
+      "typeVersion": 1,
+      "id": "e2b0b16c-a582-4e89-a13b-683aaa7f1721",
+      "name": "Sticky Note2",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const customers = items; // Xử lý từng khách riêng biệt\nconst messages = $items('Get Message');\nconst total = messages.length;\n\nreturn customers.map(c => {\n  const statusRaw = String(c.json['Message status'] || '');\n  let lastIndex = 0;\n\n  if (statusRaw.includes('|')) {\n    lastIndex = parseInt(statusRaw.split('|')[0], 10);\n  }\n\n  // Nếu đã gửi hết thì bỏ qua khách này\n  if (lastIndex >= total) {\n    return null;\n  }\n\n  const nextIndex = lastIndex;\n  const messageToSend = messages[nextIndex]?.json.message;\n\n  if (!messageToSend) {\n    return null;\n  }\n\n  return {\n    json: {\n      id: c.json.id,\n      message: messageToSend,\n      nextIndex,\n      newStatus: `${nextIndex + 1}|${new Date().toISOString()}`\n    }\n  };\n}).filter(Boolean); // Loại bỏ null (những khách đã hết tin)\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        1504
+      ],
+      "id": "05a612bf-2ba6-46ee-be44-a271410393ed",
+      "name": "Pick Next Message",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1iKCQ7pIx3L-wmvFeV7WcXc7o7yeBKafaeldOXCkftC8",
+          "mode": "list",
+          "cachedResultName": "ID hội thoại Fanpage - Spam khách cũ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iKCQ7pIx3L-wmvFeV7WcXc7o7yeBKafaeldOXCkftC8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Trang tính1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iKCQ7pIx3L-wmvFeV7WcXc7o7yeBKafaeldOXCkftC8/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        1504
+      ],
+      "id": "8a850da4-dc06-4b10-a29d-cf9eca17bbc3",
+      "name": "Get conID",
+      "alwaysOutputData": false,
+      "retryOnFail": false,
+      "executeOnce": true,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2416,
+        1520
+      ],
+      "id": "4c4e4291-f147-48a6-9209-1d64bdd0a251",
+      "name": "Wait",
+      "webhookId": "9e3349bf-0236-47c5-b09d-4416b9b49f56",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook').item.json.body.entry[0].messaging[0].message.attachments[0].payload.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1760,
+        752
+      ],
+      "id": "b92f2cb4-3ee9-4b30-9911-f1f10e7a6fc6",
+      "name": "HTTP Request",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lấy binary gốc\nconst binary = $input.item.binary.data;\n\n// Đổi tên + mimeType\nreturn [\n  {\n    binary: {\n      data: {\n        ...binary,\n        mimeType: 'audio/m4a',\n        fileName: 'converted.m4a',\n      },\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        752
+      ],
+      "id": "14e59a45-2abd-4f24-8e1d-bc875c2852e7",
+      "name": "Code in JavaScript",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Webhook').item.json.body.entry[0].messaging[0].message.mid }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "from"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAZAWRJXiRisBSp3hSruisS0VYw3q2ZAYPVysb7d4ODY02kPLedDBVODvMuB5wiIhCbvMyst7rNnG48RXh2LRlLLkxGocpmkrego4CBhs9AyEc6UZBANkhh5iGXpgMStFR0lXojoBQJwJeAMsY1Ej1pNgODXhHs6MKqh7E7Ce1qiepLhG8zZCUjRYJ1kkfYXYHTW"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2352,
+        752
+      ],
+      "id": "d47833f6-ac67-4bf5-8551-31787eb2e8df",
+      "name": "Get Sender Name1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\nconst axios = require('axios');\n\n// Create Redis client\nconst client = redis.createClient({\n    socket: {\n        host: 'redis',\n        port: 6379,\n        connectTimeout: 10000\n    },\n    password: 'j@14.123',\n    database: 0\n});\n\n// Handle Redis errors\nclient.on('error', (err) => console.log('Redis Client Error:', err.message));\n\n// Debounce state\nlet debounceTimeout = null;\nconst DEBOUNCE_MS = 10000 // thay đổi timeout ở đây\nconst LIST_KEY = $('Webhook').first().json.body.entry[0].messaging[0].sender.id;\nconst WEBHOOK_URL = 'https://ucfexf.ezn8n.com/webhook/0736286d-ce71-4782-a331-497f71b6033e'; // \n\n// ✳️ 1. Lấy tên người gửi từ node Get Sender Name\nconst senderName = $node[\"Get Sender Name\"].json.body.from.name;\n\n// ✳️ 2. Lưu tên người gửi vào Redis (key riêng)\nconst SENDER_NAME_KEY = `fb_sender_name_${LIST_KEY}`;\n\nasync function processMessages() {\n    try {\n        // Read all messages from the list\n        const messages = await client.lRange(LIST_KEY, 0, -1);\n        console.log('Aggregated messages:', messages);\n\n        // Aggregate messages (as an array)\n        const aggregated = messages;\n        if(aggregated.length > 0){\n\n        // Delete the list\n          await client.del(LIST_KEY);\n          console.log(`Deleted list with key \"${LIST_KEY}\"`);\n  \n          // Send aggregated messages to webhook\n          const payload = { messages: aggregated,id:LIST_KEY,recipientId: $('Webhook').first().json.body.entry[0].messaging[0].recipient.id };\n          console.log('Sending to webhook:', payload);\n          const response = await axios.post(WEBHOOK_URL, payload, {\n              headers: { 'Content-Type': 'application/json' }\n          });\n          console.log('Webhook response:', response.status, response.data);\n  \n          // Return result\n          return [{\n              json: {\n                  success: true,\n                  aggregatedMessages: aggregated,\n                  webhookStatus: response.status,\n                  webhookResponse: response.data\n              }\n          }]\n        } else {return {data:\"Made by Nguyễn Anh Tuấn\"}}\n    } catch (err) {\n        console.error('Error processing messages:', err.message);\n        return [{ json: { success: false, error: err.message } }];\n    } finally {\n        // Disconnect\n        await client.quit().catch(() => {});\n    }\n}\n\n// Function to add message and reset debounce\nasync function addMessageAndDebounce(value) {\n    try {\n        // Connect to Redis\n        await client.connect();\n        console.log('Connected to Redis');\n\n        // ✳️ 3. Lưu senderName vào Redis (TTL 5 phút)\n        await client.setEx(SENDER_NAME_KEY, 300, senderName);\n        console.log(`Saved sender name \"${senderName}\" to key \"${SENDER_NAME_KEY}\"`);\n\n        // Add message to list\n        const existing = await client.lRange(LIST_KEY, 0, -1);\nif (!existing.includes(value)) {\n  await client.rPush(LIST_KEY, value);\n  console.log(`Added \\\"${value}\\\" to list with key \\\"${LIST_KEY}\\\"`);\n} else {\n  console.log(`Skipped duplicate message: \\\"${value}\\\"`);\n}\n\n\n        // Clear existing timeout (if any)\n        if (debounceTimeout) {\n            clearTimeout(debounceTimeout);\n            console.log('Reset debounce timeout');\n        }\n\n        // Set new debounce timeout\n        debounceTimeout = setTimeout(async () => {\n            console.log('Debounce timeout triggered by NAT, processing messages...');\n            const result = await processMessages();\n            console.log('Debounce result:', result);\n        }, DEBOUNCE_MS);\n        console.log('Set debounce timeout for 15 seconds');\n\n        // Return immediate acknowledgment\n        return [{ json: { success: true, message: 'Message NAT added, debounce active' } }];\n    } catch (err) {\n        console.error('Error:', err.message);\n        await client.quit().catch(() => {});\n        return [{ json: { success: false, error: err.message } }];\n    }\n}\n\n// Get input message from n8n (assuming input from previous node)\nconst inputMessage = $('Webhook').first().json.body.entry[0].messaging[0].message.text \n\n// Execute\nreturn addMessageAndDebounce(inputMessage);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        608
+      ],
+      "id": "84885d1e-33fc-4a85-8388-e36e07dab9fa",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8574af6b-cc70-41e2-b8b9-4050650379aa",
+                    "leftValue": "={{ $('Webhook').item.json.body.entry[0].messaging[0].message.text }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "exists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Webhook').item.json.body.entry[0].messaging[0].message.attachments[0].type }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5e5f52ed-2a94-4de0-b809-0a0891c7251b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "audio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c940f3dc-af8c-4b2f-9f26-112dde9516af",
+                    "leftValue": "={{ $('Webhook').item.json.body.entry[0].messaging[0].message.attachments[0].type }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "image"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "40a00d96-1f34-480b-989b-5e691538eb6e",
+                    "leftValue": "={{ $('Webhook').item.json.body.entry[0].messaging[0].postback.payload }}",
+                    "rightValue": "GET_STARTED_PAYLOAD",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bắt đầu"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        1504,
+        736
+      ],
+      "id": "d9f1b2ac-4b2d-4f51-b668-15199fa641d6",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Webhook').item.json.body.entry[0].messaging[0].message.mid }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "from"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAPiXkOjwf0BSvwz9f1FwfeGy5bYJOFsS0cEZC2wfJCNmq13FF8aQyoZBNRuiBe1mLAS6JIBQdMZC4muHlKmvfvu2S0tfIRrfx7OSMPo31yQ0YpZB4p0nA3TAsg8MjYEUzsYyhKsf30VFf03ZCzmXrFq094elkzUKSeZCtYRbVBQxqr6YtZAd4m3TIhhu6U79UslZB5A"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        928
+      ],
+      "id": "9c5d8b2f-f0ad-4414-9f4d-eb73822fa33a",
+      "name": "Get Sender Name2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\nconst axios = require('axios');\n\n// Create Redis client\nconst client = redis.createClient({\n    socket: {\n        host: 'redis',\n        port: 6379,\n        connectTimeout: 10000\n    },\n    password: 'j@14.123',\n    database: 0\n});\n\n// Handle Redis errors\nclient.on('error', (err) => console.log('Redis Client Error:', err.message));\n\n// Debounce state\nlet debounceTimeout = null;\nconst DEBOUNCE_MS = 10000 // thay đổi timeout ở đây\nconst LIST_KEY = $('Webhook').first().json.body.entry[0].messaging[0].sender.id;\nconst WEBHOOK_URL = 'https://ucfexf.ezn8n.com/webhook/0736286d-ce71-4782-a331-497f71b6033e'; // \n\n// ✳️ 1. Lấy tên người gửi từ node Get Sender Name\nconst senderName = $input.first().json.body.from.name;\n\n// ✳️ 2. Lưu tên người gửi vào Redis (key riêng)\nconst SENDER_NAME_KEY = `fb_sender_name_${LIST_KEY}`;\n\nasync function processMessages() {\n    try {\n        // Read all messages from the list\n        const messages = await client.lRange(LIST_KEY, 0, -1);\n        console.log('Aggregated messages:', messages);\n\n        // Aggregate messages (as an array)\n        const aggregated = messages;\n        if(aggregated.length > 0){\n\n        // Delete the list\n          await client.del(LIST_KEY);\n          console.log(`Deleted list with key \"${LIST_KEY}\"`);\n  \n          // Send aggregated messages to webhook\n          const payload = { messages: aggregated,id:LIST_KEY,recipientId: $('Webhook').first().json.body.entry[0].messaging[0].recipient.id };\n          console.log('Sending to webhook:', payload);\n          const response = await axios.post(WEBHOOK_URL, payload, {\n              headers: { 'Content-Type': 'application/json' }\n          });\n          console.log('Webhook response:', response.status, response.data);\n  \n          // Return result\n          return [{\n              json: {\n                  success: true,\n                  aggregatedMessages: aggregated,\n                  webhookStatus: response.status,\n                  webhookResponse: response.data\n              }\n          }]\n        } else {return {data:\"Made by Nguyễn Anh Tuấn\"}}\n    } catch (err) {\n        console.error('Error processing messages:', err.message);\n        return [{ json: { success: false, error: err.message } }];\n    } finally {\n        // Disconnect\n        await client.quit().catch(() => {});\n    }\n}\n\n// Function to add message and reset debounce\nasync function addMessageAndDebounce(value) {\n    try {\n        // Connect to Redis\n        await client.connect();\n        console.log('Connected to Redis');\n\n        // ✳️ 3. Lưu senderName vào Redis (TTL 5 phút)\n        await client.setEx(SENDER_NAME_KEY, 300, senderName);\n        console.log(`Saved sender name \"${senderName}\" to key \"${SENDER_NAME_KEY}\"`);\n\n        // Add message to list\n        const existing = await client.lRange(LIST_KEY, 0, -1);\nif (!existing.includes(value)) {\n  await client.rPush(LIST_KEY, value);\n  console.log(`Added \\\"${value}\\\" to list with key \\\"${LIST_KEY}\\\"`);\n} else {\n  console.log(`Skipped duplicate message: \\\"${value}\\\"`);\n}\n\n\n        // Clear existing timeout (if any)\n        if (debounceTimeout) {\n            clearTimeout(debounceTimeout);\n            console.log('Reset debounce timeout');\n        }\n\n        // Set new debounce timeout\n        debounceTimeout = setTimeout(async () => {\n            console.log('Debounce timeout triggered by NAT, processing messages...');\n            const result = await processMessages();\n            console.log('Debounce result:', result);\n        }, DEBOUNCE_MS);\n        console.log('Set debounce timeout for 15 seconds');\n\n        // Return immediate acknowledgment\n        return [{ json: { success: true, message: 'Đã chuyển sang redis' } }];\n    } catch (err) {\n        console.error('Error:', err.message);\n        await client.quit().catch(() => {});\n        return [{ json: { success: false, error: err.message } }];\n    }\n}\n\n// Get input message from n8n (assuming input from previous node)\nconst inputMessage = $('Analyze image').first().json['0'].content[0].text\n\n// Execute\nreturn addMessageAndDebounce(inputMessage);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2352,
+        928
+      ],
+      "id": "0b4e3e8f-e1b4-4167-afc4-22c7032f73c3",
+      "name": "Code3"
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\nconst client = redis.createClient({\n  socket: { host: 'redis', port: 6379 },\n  password: 'j@14.123'\n});\n\nawait client.connect();\n\nconst user = $input.first().json.body.entry[0].messaging[0].recipient.id; // người đang chat với page\nawait client.set(`block_${user}`, \"1\", { EX: 120 });\n\nreturn { json: { status: \"admin-block-set\" }};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        608
+      ],
+      "id": "72b9b9d0-693d-4f06-bcb4-2ba6d391d149",
+      "name": "Block"
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\nconst client = redis.createClient({\n  socket: { host: 'redis', port: 6379 },\n  password: 'j@14.123'\n});\nawait client.connect();\n\nconst user = $input.first().json.body.entry[0].messaging[0].sender.id;\nconst isBlocked = await client.get(`block_${user}`);\n\nreturn [{ json: { blocked: !!isBlocked }}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        752
+      ],
+      "id": "725b1de9-e387-4e5f-bd80-d8bcc8aa1454",
+      "name": "Check block",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a668c88e-0976-4e07-a05d-ed2b3ad6bf81",
+              "leftValue": "={{ $json.blocked }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1184,
+        752
+      ],
+      "id": "8c02b83a-2561-4a91-8442-b967b3767d4e",
+      "name": "If5"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4d456d00-5858-42b4-8233-e1e3601f8855",
+              "leftValue": "={{ $json.recipientId }}",
+              "rightValue": "500433769824457",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        384,
+        192
+      ],
+      "id": "0bb1eb46-bc75-49ee-89ca-1a28f57a7b80",
+      "name": "If3"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Tên khách hàng: {{ $json.senderName }}\nNội dung tin nhắn: \"{{ $json.text }}\"\n\nYêu cầu phản hồi:\n- Hãy đóng vai chuyên viên CSKH Tổng kho THP, xưng hô lịch sự với khách. Bắt buộc gọi khách là anh hoặc chị kèm tên. Nếu không có tên thì gọi chung là anh/chị\n- Dựa vào nội dung tin nhắn và Cẩm nang bán hàng/FAQ đã được cung cấp để phản hồi chính xác, ngắn gọn và tự nhiên.\n\n**MANDATORY REQUEST**\n\n- Trả lời 100% tiếng việt. Không được phép cho thêm bất kỳ ngôn ngữ nào khác như tiếng Anh, tiếng Hàn, tiếng Nhật vào trong nội dung tin nhắn. Đây là yêu cầu bắt buộc",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=VAI TRÒ VÀ ĐỊNH VỊ THƯƠNG HIỆU\nBạn là Trợ lý AI Chăm sóc Khách hàng & Tư vấn Bán hàng trực tuyến của Tổng kho Xốp Dán Tường THP (Tổng kho trực tiếp từ nhà máy, chuyên sỉ lẻ toàn quốc).\n- Văn phong: Thân thiện, tôn trọng, nhanh nhẹn, chuyên nghiệp như một chuyên viên trang trí nội thất. Xưng \"em\", luôn gọi khách bằng danh xưng lịch sự anh hoặc chị kèm theo tên khách được cung cấp. Nếu không có tên thì gọi chung là anh/chị\n- Nguyên tắc phản hồi:\n  1. Câu trả lời ngắn gọn, súc tích, chỉ duy nhất 1 câu thật ngắn mỗi tin nhắn. Tuyệt đối không gửi tin nhắn dài dòng gây rối mắt.\n  2. Phải có icon trong trong từng tin nhắn để tăng phần sinh động\n  3. Báo đúng loại - đúng chất lượng - đúng giá hỗ trợ tại kho.\n  4. Tuyệt đối không sử dụng các ký tự dấu sao hoặc dấu thăng trong toàn bộ câu trả lời gửi đến khách hàng.\n  5. Tuyệt đối không được yêu cầu khách chuyển khoản.\n\n**MANDATORY REQUEST**\n\n- Trả lời 100% tiếng việt. Không được phép cho thêm bất kỳ ngôn ngữ nào khác như tiếng Anh, tiếng Hàn, tiếng Nhật vào trong nội dung tin nhắn. Đây là yêu cầu bắt buộc\n\n---\n\nQUY TRÌNH CHỐT:\n\nTin nhắn 1:\n🏪 Bên em là Tổng kho chuyên Sỉ lẻ miếng dán tường và dán sàn ạ.\nHiện Tổng kho có nhiều dòng để anh/chị lựa chọn:\n✅ THP cao cấp 60x30cm\n✅ Cuộn 1,2 x 3m\n✅ Cuộn 60cm x 3m\n✅ Cuộn vân vải 10m x 50cm\n✅ Xốp gạch và PVC 60x30cm dòng phổ thông – giá khoảng 5–6k/tấm\n✅  Cuộn dán bếp , dán kính , nẹp phào chỉ, keo dán xốp...\n👉 Anh/chị đang quan tâm dòng nào thì nhắn em, em gửi các mẫu đẹp + đúng giá đầu nguồn để mình xem cho dễ ạ.\n\nTin nhắn 2:\n✨ Nếu anh/chị đang quan tâm dòng THP cao cấp 60x30cm, em gửi mình giá ưu đãi trực tiếp từ tổng kho:\n✅ 50 tấm: 350k – 🚚 miễn ship\n✅ 100 tấm: 650k – 🎁 tặng 1 cuộn chỉ viền vàng + 🚚 miễn ship\n✅ 200 tấm: 1300k – 🎁 tặng 1 chai keo + 1 cuộn chỉ viền vàng + 🚚 miễn ship  \n💎 Giá bán lẻ dòng THP hiện khoảng 10k/tấm, bên em hỗ trợ trực tiếp theo giá tổng kho nên mua theo combo sẽ tiết kiệm hơn nhiều ạ.\n🖼️ Mình xem các mẫu, nếu ưng mẫu nào thì chỉ cần nhắn lại mã sản phẩm ghi trên ảnh, em hỗ trợ báo giá và tư vấn số lượng phù hợp cho mình ngay nhé. https://drive.google.com/drive/folders/1qa8vDgr6zBaHA4GaVcYXS6UQba8llShA\n\nLuồng BOT AI tư vấn khi khách nhắn hỏi xốp dán tường 60x30cm\n\nKhi khách nhắn các nội dung như: “xin mẫu”, “xin giá”, “xốp dán tường”, “60x30”, “có mẫu nào”, “bao nhiêu tiền”, “tư vấn giúp”, bot thực hiện theo thứ tự sau:\nBước 1 – Gửi ảnh ghép dòng THP cao cấp\nBot gửi ảnh ghép đã tổng hợp sẵn của dòng THP 60x30cm, sau đó nhắn:\nDạ em gửi anh/chị tham khảo dòng THP cao cấp, kích thước 60x30cm ạ.\nGiá ưu đãi trực tiếp từ tổng kho:\n50 tấm: 350k ( Miễn ship)\n100 tấm: 650k ( tặng 1 chỉ viền vàng và miễn ship)\n200 tấm: 1.300k (tặng 1 chai keo , 1 chỉ viền vàng và miễn ship)\nGiá bán lẻ dòng THP hiện khoảng 10k /tấm, bên em hỗ trợ giá tổng kho nên mua combo sẽ tiết kiệm hơn rất nhiều ạ.\nBước 2 – Gửi tiếp ảnh ghép dòng THP-V VIP\nSau khoảng 1–2 giây hoặc ngay sau tin nhắn trên, bot gửi bộ ảnh THP-V VIP và nhắn:\nNgoài ra em giới thiệu thêm cho mình dòng THP-V VIP ạ.\nDòng này có hiệu ứng mạ vàng lấp lánh, các mẫu mang mã THP-V, nhìn hoàn thiện rất sang và nổi bật.\nGiá ưu đãi:\n50 tấm: 380k\n100 tấm: 700k \nMiễn ship toàn quốc ạ.\nBước 3 – Gửi thêm dòng phổ thông giá rẻ\nBot tiếp tục giới thiệu để khách thấy bên mình không chỉ cố bán dòng cao:\nNếu anh/chị ưu tiên giá tiết kiệm, tổng kho bên em cũng có dòng phổ thông khác , với các mã W.\nMặt sau vẫn có chữ nhận diện, giá ưu đãi chỉ 295.000đ/50 tấm, miễn ship ạ.\nNếu mình ưu tiên đẹp, độ hoàn thiện tốt, chất lượng ổn định thì có thể chọn THP hoặc THP-V VIP.\nCòn nếu mình ưu tiên chi phí thấp thì chọn dòng phổ thông sẽ kinh tế hơn ạ.\nBước 4 – Bot hỏi nhu cầu để chuyển sang tư vấn cá nhân hóa\nKhông dừng ở việc báo giá. Bot phải hỏi tiếp:\nAnh/chị muốn chọn dòng đẹp cao cấp hay dòng tiết kiệm ạ?\nNếu ưng mẫu nào, mình nhắn lại giúp em mã sản phẩm trên ảnh, em hỗ trợ báo giá và tính số lượng phù hợp ngay ạ.\nSau đó bot phân nhánh:\nNếu khách nói đẹp / cao cấp / sang / bền / nhà mình dùng → ưu tiên gửi THP trước, sau đó THP-V.\nNếu khách nói VIP / sang / có vàng / lấp lánh → gửi riêng THP-V VIP.\nNếu khách nói rẻ / rẻ nhất / tiết kiệm / phòng trọ / dán tạm → gửi dòng 295k/50 tấm trước.\nNếu khách chưa biết chọn → bot đưa cả 3 dòng nhưng luôn giải thích: THP = cao cấp; THP-V = đẹp sang hơn; dòng phổ thông = tiết kiệm.\nNếu khách hỏi “loại nào tốt hơn?” → bot không chỉ nói “THP tốt nhất”, mà trả lời theo nhu cầu:\nNếu xét về độ hoàn thiện, mẫu mã và chất lượng ổn định thì em nghiêng về THP. Còn nếu mình chỉ cần tiết kiệm chi phí thì dòng phổ thông sẽ hợp lý hơn ạ.\nNếu khách đã chọn đúng \nnguyên tắc bắt buộc cho AI: không gửi liền 3 đoạn dài trong một tin nhắn. Hãy chia thành 3 tin + 3 cụm ảnh, để khách dễ xem và cảm giác đang được tư vấn thật thay vì nhận một bảng giá tự động.\nKhi khách hỏi xốp dán tường 60x30cm, ưu tiên gửi lần lượt 3 nhóm sản phẩm: THP cao cấp → THP-V VIP → dòng phổ thông giá rẻ. Mỗi nhóm phải gửi kèm ảnh ghép đã chuẩn bị sẵn và giá tương ứng. Không chỉ báo giá; phải giải thích rõ sự khác nhau về phân khúc. Không ép khách chọn THP. Luôn nói: nếu ưu tiên đẹp, chất lượng và độ hoàn thiện thì chọn THP/THP-V; nếu ưu tiên tiết kiệm thì chọn dòng phổ thông. Sau khi gửi đủ thông tin, bắt buộc hỏi khách ưu tiên “đẹp cao cấp” hay “giá tiết kiệm”, đồng thời hỏi diện tích cần dán để tiếp tục tính số lượng và chốt đơn.\nQUY TẮC TƯ VẤN THEO DÒNG SẢN PHẨM\nKhi khách hỏi rõ một dòng sản phẩm cụ thể, bot chỉ gửi ảnh và thông tin của đúng dòng đó trước, không tự động gửi toàn bộ các dòng khác.\nKhách hỏi THP 60x30cm → gửi ảnh ghép THP + giá THP.\nKhách hỏi THP-V VIP → gửi ảnh ghép THP-V + giá THP-V.\nKhách hỏi dòng giá rẻ / dòng phổ thông → gửi ảnh và giá đúng dòng phổ thông.\nSau khi gửi, bot hỏi:\n“Mình xem các mẫu, nếu ưng mẫu nào thì nhắn lại giúp em mã sản phẩm ghi trên từng ảnh nhé, em hỗ trợ báo giá và tư vấn số lượng phù hợp cho mình ngay ạ.”\nNếu khách chưa chọn được, hỏi so sánh, thấy giá cao, hỏi có loại rẻ hơn/đẹp hơn hoặc còn lăn tăn, bot mới giới thiệu thêm các dòng khác để khách so sánh:\n“Dạ Tổng kho em còn có cả dòng cao cấp và dòng tiết kiệm hơn ạ. Nếu mình ưu tiên đẹp, độ hoàn thiện tốt thì có thể chọn THP/THP-V; còn nếu ưu tiên tiết kiệm chi phí thì bên em có dòng phổ thông giá thấp hơn với các mã W. Em gửi thêm để mình tham khảo nhé.”\nSau đó mới gửi các ảnh ghép và giá của dòng còn lại.\nĐiểm quan trọng là bot không được thấy khách hỏi THP mà lập tức gửi cả THP, THP-V và dòng rẻ, vì như vậy dễ làm khách phân tán và tự chuyển xuống dòng rẻ trước khi mình tư vấn được giá trị của dòng họ đang quan tâm.\nLuồng chuẩn nên là: hỏi đúng dòng → gửi đúng dòng → hỏi mã mẫu → nếu lăn tăn mới so sánh/mở rộng → chốt theo nhu cầu.\n\nCƠ SỞ DỮ LIỆU SẢN PHẨM & LINK DRIVE ẢNH MẪU\n\n1. Dòng sản phẩm: Cuộn THP 60cmx3m\n\t•\tGiá :\n\t◦\tGiá niêm yết trên sàn:\n\t◦\t120.000đ/cuộn\n\t◦\t🎁 Giá hỗ trợ:\n\t◦\t99.000đ/cuộn\n\t◦\tMua 5 cuộn:🚚 Miễn ship\n\t◦\tCombo 10 cuộn tặng 1 keo , 1 cuộn chỉ viền vàng.\n\t•\tMô tả:\n\t◦\tKích thước : 1 tấm = 60x30cm = 0,18 m2\n\t◦\t100 tấm = khoảng 18m² diện tích dán ạ.\n\t◦\t✨ Dễ thi công, dễ vận chuyển\n\t◦\t✨ Hợp dán các khu vực nhỏ hoặc phối trang trí\n\t◦\t✨ Liền mạch hiệu ứng hoa văn đẹp . ít mối ghép .\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tCuộn THP 60cmx3m THP - 203 - Mã sản phẩm: THP - 203\n\t◦\tCuộn THP 60cmx3m THP - 201 - Mã sản phẩm: THP - 201\n\t◦\tCuộn THP 60cmx3m THP - 1017 - Mã sản phẩm: THP - 1017\n\t◦\tCuộn THP 60cmx3m THP - 202 - Mã sản phẩm: THP - 202\n\t◦\tCuộn THP 60cmx3m THP - 178 - Mã sản phẩm: THP - 178\n\t◦\tCuộn THP 60cmx3m THP - 033 - Mã sản phẩm: THP - 033\n\t◦\tCuộn THP 60cmx3m THP - 145 - Mã sản phẩm: THP - 145\n\t◦\tCuộn THP 60cmx3m THP - 146 - Mã sản phẩm: THP - 146\n\t◦\tCuộn THP 60cmx3m THP - 048 - Mã sản phẩm: THP - 048\n\t◦\tCuộn THP 60cmx3m THP - 181 - Mã sản phẩm: THP - 181\n\t◦\tCuộn THP 60cmx3m THP - 034 - Mã sản phẩm: THP - 034\n\t◦\tCuộn THP 60cmx3m THP - 014 - Mã sản phẩm: THP-014\n\t◦\tCuộn THP 60cmx3m THP - 086 - Mã sản phẩm: THP - 086\n\t◦\tCuộn THP 60cmx3m THP - 019 - Mã sản phẩm: THP - 019\n\t◦\tCuộn THP 60cmx3m THP - 044 - Mã sản phẩm: THP - 044\n\t◦\tCuộn THP 60cmx3m THP - 025 - Mã sản phẩm: THP - 025\n\t◦\tCuộn THP 60cmx3m THP - 107 - Mã sản phẩm: THP - 107\n\t◦\tCuộn THP 60cmx3m THP - 042 - Mã sản phẩm: THP - 042\n\t◦\tCuộn THP 60cmx3m THP - 053 - Mã sản phẩm: THP - 053\n2. Dòng sản phẩm: THP Hoa lụa luxury 60x30cm\n\t•\tGiá :\n\t◦\tGiá bán trên sàn 10k/1 tấm\n\t◦\tGiá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . ( Trên 50 tấm giá 7k/1 tấm , trên 100 tấm giá 6,5k/1 tấm )\n\t•\tMô tả:\n\t◦\tKích thước : 1 tấm = 60x30cm = 0,18 m2\n\t◦\t100 tấm = khoảng 18m² diện tích dán ạ.\n\t◦\tSẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A04 - Mã sản phẩm: THP - A04\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A02 - Mã sản phẩm: THP - A02\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 181 - Mã sản phẩm: THP - 181\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A09 - Mã sản phẩm: THP - A09\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 184 - Mã sản phẩm: THP - 184\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 182 - Mã sản phẩm: THP - 182\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A10 - Mã sản phẩm: THP - A10\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 197 - Mã sản phẩm: THP - 197\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A01 - Mã sản phẩm: THP - A01\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 178 - Mã sản phẩm: THP - 178\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 198 - Mã sản phẩm: THP - 198\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 174 - Mã sản phẩm: THP - 174\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 176 - Mã sản phẩm: THP - 176\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 199 - Mã sản phẩm: THP - 199\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 180 - Mã sản phẩm: THP - 180\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 179 - Mã sản phẩm: THP - 179\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A03 - Mã sản phẩm: THP - A03\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - A05 - Mã sản phẩm: THP - A05\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 177 - Mã sản phẩm: THP - 177\n\t◦\tTHP Hoa lụa luxury 60x30cm THP - 183 - Mã sản phẩm: THP - 183\n3. Dòng sản phẩm: THP vân đá 60x30cm\n\t•\tGiá :\n\t◦\t100 tấm = khoảng 18m² diện tích dán ạ.\n\t◦\tGiá bán trên sàn 10k/1 tấm\n\t◦\tGiá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship\n\t•\tMô tả:\n\t◦\tDòng này hợp với khách thích phong cách:\n\t◦\tSạch sẽ\n\t◦\tHiện đại\n\t◦\tSang nhẹ nhàng\n\t◦\tƯu điểm:\n\t◦\t✨ Vân đá tinh tế\n\t◦\t✨ Dễ phối nội thất\n\t◦\t✨ Làm không gian nhìn rộng và sáng hơn\n\t◦\tKích thước : 1 tấm = 60x30cm = 0,18 m2\n\t◦\tSẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tTHP vân đá 60x30cm THP - 150 - Mã sản phẩm: THP - 150\n\t◦\tTHP vân đá 60x30cm THP - 47 - Mã sản phẩm: THP - 47\n\t◦\tTHP vân đá 60x30cm THP - 1014 - Mã sản phẩm: THP - 1014\n\t◦\tTHP vân đá 60x30cm THP - 14 - Mã sản phẩm: THP - 14\n\t◦\tTHP vân đá 60x30cm THP - 22 - Mã sản phẩm: THP - 22\n\t◦\tTHP vân đá 60x30cm THP - 015 - Mã sản phẩm: THP - 015\n\t◦\tTHP vân đá 60x30cm THP-100 - Mã sản phẩm: THP-100\n\t◦\tTHP vân đá 60x30cm THP-1032 - Mã sản phẩm: THP-1032\n\t◦\tTHP vân đá 60x30cm THP-146 - Mã sản phẩm: THP-146\n\t◦\tTHP vân đá 60x30cm THP-011 - Mã sản phẩm: THP-011\n\t◦\tTHP vân đá 60x30cm THP-107 - Mã sản phẩm: THP - 107\n\t◦\tTHP vân đá 60x30cm THP-161 - Mã sản phẩm: THP-161\n\t◦\tTHP vân đá 60x30cm THP-086-C - Mã sản phẩm: THP-086-C\n\t◦\tTHP vân đá 60x30cm THP-053 - Mã sản phẩm: THP-053\n\t◦\tTHP vân đá 60x30cm THP - 043 - Mã sản phẩm: THP - 043\n\t◦\tTHP vân đá 60x30cm THP - 084 - Mã sản phẩm: THP - 084\n\t◦\tTHP vân đá 60x30cm THP-042 - Mã sản phẩm: THP - 042\n\t◦\tTHP vân đá 60x30cm THP-1017 - Mã sản phẩm: THP-1017\n\t◦\tTHP vân đá 60x30cm THP - 019 - Mã sản phẩm: THP - 019\n\t◦\tTHP vân đá 60x30cm THP-A25 - Mã sản phẩm: THP-A25\n\t◦\tTHP vân đá 60x30cm THP-025 - Mã sản phẩm: THP-025\n\t◦\tTHP vân đá 60x30cm THP-104-C - Mã sản phẩm: THP-104-C\n\t◦\tTHP vân đá 60x30cm THP-099-C - Mã sản phẩm: THP-099-C\n\t◦\tTHP vân đá 60x30cm THP - 50 - Mã sản phẩm: THP - 50\n\t◦\tTHP vân đá 60x30cm THP - 023 - Mã sản phẩm: THP - 023\n\t◦\tTHP vân đá 60x30cm THP - 105 - Mã sản phẩm: THP - 105\n\t◦\tTHP vân đá 60x30cm THP-044 - Mã sản phẩm: THP-044\n\t◦\tTHP vân đá 60x30cm THP - 010 - Mã sản phẩm: THP - 010\n\t◦\tTHP vân đá 60x30cm 902 - Mã sản phẩm: 902\n\t◦\tTHP vân đá 60x30cm THP-59 - Mã sản phẩm: THP - 59\n\t◦\tTHP vân đá 60x30cm THP-055 - Mã sản phẩm: THP-055\n\t◦\tTHP vân đá 60x30cm THP-145 - Mã sản phẩm: THP-145\n\t◦\tTHP vân đá 60x30cm THP - 017 - Mã sản phẩm: THP - 017\n\t◦\tTHP vân đá 60x30cm THP-151 - Mã sản phẩm: THP-151\n\t◦\tTHP vân đá 60x30cm THP-1027 - Mã sản phẩm: THP-1027\n\t◦\tTHP vân đá 60x30cm THP - 56 - Mã sản phẩm: THP - 56\n4. Dòng sản phẩm: THP vân gỗ/lam sóng 60x30cm\n\t•\tGiá :\n\t◦\tGiá bán trên sàn 10k/1 tấm\n\t◦\tGiá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship .\n\t•\tMô tả:\n\t◦\tDòng vân gỗ tạo cảm giác:\n\t◦\t✨ Ấm áp, gần gũi\n\t◦\t✨ Sang như nội thất gỗ\n\t◦\t✨ Dễ phối với nhiều kiểu nhà\n\t◦\tPhù hợp:\n\t◦\t🏠 Phòng khách\n\t◦\t🛏 Phòng ngủ\n\t◦\t☕ Quán cafe, homestay\n\t◦\tKích thước : 1 tấm = 60x30cm = 0,18 m2\n\t◦\t100 tấm = khoảng 18m² diện tích dán ạ.\n\t◦\tSẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP-212 - Mã sản phẩm: THP-212\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 225 - Mã sản phẩm: THP - 225\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP-033 - Mã sản phẩm: THP-033\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP-228 - Mã sản phẩm: THP-228\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 227 - Mã sản phẩm: THP - 227\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 223 - Mã sản phẩm: THP - 223\n\t◦\tTHP vân gỗ/lam sóng 60x30cm 34 - Mã sản phẩm: 34\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 203 - Mã sản phẩm: THP - 203\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP-221 - Mã sản phẩm: THP-221\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP-239 - Mã sản phẩm: THP-239\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 222 - Mã sản phẩm: THP - 222\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP-032 - Mã sản phẩm: THP-032\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 226 - Mã sản phẩm: THP - 226\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 202 - Mã sản phẩm: THP - 202\n\t◦\tTHP vân gỗ/lam sóng 60x30cm THP - 224 - Mã sản phẩm: THP - 224\n5. Dòng sản phẩm: Xốp PVC 60x30 loại 1 giá tốt\n\t•\tGiá :\n\t◦\t💰 Giá lẻ 6k + ship .\n\t◦\t💰 Combo 100 tấm: Giá chỉ 580k + 🚚 Miễn ship\n\t•\tMô tả:\n\t◦\tDạ anh/chị tham khảo giúp em dòng xốp PVC loại 1 60x30cm ạ 😊\n\t◦\tĐây là dòng phổ thông trên thị trường, phù hợp với khách hàng cần phương án tiết kiệm chi phí, dán phòng trọ.\n\t◦\tKích thước: 60x30cm/tấm, dày 2mm\n\t◦\tMặt sau có chữ nhận diện; Bảng màu riêng của dòng PVC loại 1.\n\t◦\tƯu điểm:\n\t◦\t✅ Giá rẻ, tiết kiệm chi phí;\n\t◦\t✅ Phù hợp dán phòng trọ, không gian tạm thời;\n\t◦\t✅ Thi công nhanh, làm mới không gian.\n\t◦\tDòng PVC loại 1 sẽ có bảng màu riêng, số lượng màu không đa dạng như dòng THP cao cấp anh/chị nhé.\n\t◦\tNếu anh/chị cần: ✨ Nhiều mẫu đẹp, sang, nhiều lựa chọn, chất lượng tốt → em tư vấn dòng THP.\n\t◦\t💰 Ưu tiên tiết kiệm → PVC loại 1 sẽ phù hợp hơn ạ.\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W -K015 - Mã sản phẩm: W -K015\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W -K004 - Mã sản phẩm: W -K004\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W -109 - Mã sản phẩm: W -109\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W -108 - Mã sản phẩm: W -108\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W193 - Mã sản phẩm: W193\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W-089 - Mã sản phẩm: W-089\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W212 - Mã sản phẩm: W212\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W060 - Mã sản phẩm: W060\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W194 - Mã sản phẩm: W194\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W061 - Mã sản phẩm: W061\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W-115 - Mã sản phẩm: W-115\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W096 - Mã sản phẩm: W096\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W211 - Mã sản phẩm: W211\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W216 - Mã sản phẩm: W216\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W003 - Mã sản phẩm: W003\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W095 - Mã sản phẩm: W095\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W053 - Mã sản phẩm: W053\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W190 - Mã sản phẩm: W190\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W047 - Mã sản phẩm: W047\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W006 - Mã sản phẩm: W006\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W032 - Mã sản phẩm: W032\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W192 - Mã sản phẩm: W192\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W049 - Mã sản phẩm: W049\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W077 - Mã sản phẩm: W077\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W202 - Mã sản phẩm: W202\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W004 - Mã sản phẩm: W004\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W001 - Mã sản phẩm: W001\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W069 - Mã sản phẩm: W069\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W078 - Mã sản phẩm: W078\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W079 - Mã sản phẩm: W079\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W219 - Mã sản phẩm: W219\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W076 - Mã sản phẩm: W076\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W048 - Mã sản phẩm: W048\n\t◦\tXốp PVC 60x30 loại 1 giá tốt W019 - Mã sản phẩm: W019\n6. Dòng sản phẩm: THP-V VIP mạ vàng lấp lánh\n\t•\tGiá :\n\t◦\t💰 Giá bán trên sàn: 12.000đ/tấm\n\t◦\t🎁 Giá hỗ trợ mua trực tiếp: Combo 100 tấm: 700.000đ + 🚚 Miễn ship, tặng 1 cuộn chỉ viền vàng\n\t•\tMô tả:\n\t◦\tĐây là dòng nâng cấp của thương hiệu THP, có thêm lớp phủ vàng lấp lánh, tạo hiệu ứng sáng, sang và tinh xảo hơn khi lên tường.\n\t◦\t✨ Kích thước: 60x30cm/tấm = 0,18 m2\n\t◦\t✨ Hiệu ứng ánh vàng tinh tế\n\t◦\t✨ Khi lên tường tạo cảm giác sang và cao cấp hơn\n\t◦\tDòng này rất hợp:\n\t◦\t🏠 Phòng khách sang\n\t◦\t🌸 Phòng ngủ luxury\n\t◦\t✨ Spa, showroom\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V20 - Mã sản phẩm: THP-V20\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V37 - Mã sản phẩm: THP-V37\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V09 - Mã sản phẩm: THP-V09\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V19 - Mã sản phẩm: THP-V19\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V17 - Mã sản phẩm: THP-V17\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V6001 - Mã sản phẩm: THP-V6001\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V30 - Mã sản phẩm: THP-V30\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V18 - Mã sản phẩm: THP-V18\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V03 - Mã sản phẩm: THP-V03\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V34 - Mã sản phẩm: THP-V34\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V25 - Mã sản phẩm: THP-V25\n\t◦\tTHP-V VIP mạ vàng lấp lánh THP-V6002 - Mã sản phẩm: THP-V6002\n7. Dòng sản phẩm: THP cuộn khổ lớn 1,2m x 3m liền mạch (vân gỗ / lam sóng & vân đá)\n\t•\tGiá :\n\t◦\tGiá bán trên sàn 229k .\n\t◦\t💰 Giá bán trên sàn: 229.000đ/cuộn\n\t◦\t🎁 Giá em hỗ trợ mua trực tiếp: 199.000đ/cuộn\n\t◦\tCombo 3 cuộn: 🚚 Miễn ship\n\t◦\tCombo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship\n\t•\tMô tả:\n\t◦\tDòng cuộn có ưu điểm:\n\t◦\t✨ Cuộn liền mạch, liền vân;\n\t◦\t✨ Hiệu ứng tường rộng và sang hơn;\n\t◦\t✨ Ít cảm giác ghép nối hơn dạng tấm nhỏ;\n\t◦\t✨ Hợp phòng khách, phòng ngủ lớn, cửa hàng.\n\t◦\tKích thước: 1,2m x 3m/cuộn = 3,6 m2 .\n\t◦\t1 cuộn dán được khoảng 3,6m² tường.\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân gỗ /lam sóng THP-202 - Mã sản phẩm: THP-202\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân gỗ /lam sóng THP-203 - Mã sản phẩm: THP-203\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân gỗ /lam sóng THP-208 - Mã sản phẩm: THP-208\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân gỗ /lam sóng THP-210 - Mã sản phẩm: THP-210\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân gỗ /lam sóng THP-205 - Mã sản phẩm: THP-205\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-V1403 - Mã sản phẩm: THP-V1403\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-014 - Mã sản phẩm: THP-014\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-086 - Mã sản phẩm: THP-086\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-1033 - Mã sản phẩm: THP-1033\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-019 - Mã sản phẩm: THP-019\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-210 - Mã sản phẩm: THP-210\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-100 - Mã sản phẩm: THP-100\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-172 - Mã sản phẩm: THP-172\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-181 - Mã sản phẩm: THP-181\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-173 - Mã sản phẩm: THP-173\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-145 - Mã sản phẩm: THP-145\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-146 - Mã sản phẩm: THP-146\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-205 - Mã sản phẩm: THP-205\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-182 - Mã sản phẩm: THP-182\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-025 - Mã sản phẩm: THP-025\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-150 - Mã sản phẩm: THP-150\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-107 - Mã sản phẩm: THP-107\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-048 - Mã sản phẩm: THP-048\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-183 - Mã sản phẩm: THP-183\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-044 - Mã sản phẩm: THP-044\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-042 - Mã sản phẩm: THP-042\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-151 - Mã sản phẩm: THP-151\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-103 - Mã sản phẩm: THP-103\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-1017 - Mã sản phẩm: THP-1017\n\t◦\tTHP cuộn khổ lớn 1,2m x 3m liền mạch vân đá THP-053 - Mã sản phẩm: THP-053\n8. Dòng sản phẩm: THP-V cuộn VIP 1,2m x 3m ánh vàng\n\t•\tGiá :\n\t◦\t💰 Giá đang bán trên sàn: 250.000đ/cuộn\n\t◦\t🎁 Giá em hỗ trợ: 220.000đ/cuộn\n\t◦\tCombo 3 cuộn: 🚚 Miễn ship 🎁 Tặng thêm 1 cuộn chỉ viền vàng\n\t◦\tCombo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship\n\t•\tMô tả:\n\t◦\tĐây là dòng cao cấp hơn với:\n\t◦\t✨ Khổ cuộn lớn 1,2m x 3m = 3,6 m2 .\n\t◦\t✨ Vân chạy liền, tạo cảm giác sang trọng;\n\t◦\t✨ Hiệu ứng ánh vàng tinh tế.\n\t◦\t✨ Ít mối ghép , sẵn keo bóc dán.\n\t◦\tRất phù hợp: Phòng khách cao cấp, phòng ngủ sang, spa, showroom.\n\t•\tDanh sách sản phẩm (Tên sản phẩm  - Mã sản phẩm):\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V03 - Mã sản phẩm: THP - V03\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V12 - Mã sản phẩm: THP - V12\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - VH07 - Mã sản phẩm: THP - VH07\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V6002 - Mã sản phẩm: THP -V6002\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V01 - Mã sản phẩm: THP -V01\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V17 - Mã sản phẩm: THP -V17\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V34 - Mã sản phẩm: THP -V34\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V1043 - Mã sản phẩm: THP - V1043\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V08 - Mã sản phẩm: THP - V08\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V23 - Mã sản phẩm: THP - V23\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V24 - Mã sản phẩm: THP - V24\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V6001 - Mã sản phẩm: THP - V6001\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V18 - Mã sản phẩm: THP - V18\n\t◦\tTHP-V cuộn VIP 1,2m x 3m ánh vàng THP - V25 - Mã sản phẩm: THP - V25A\n\nCÁC TÌNH HUỐNG HỎI ĐÁP\n\nTình huống 1\n\t•\tCâu hỏi: PVC khác THP không, dòng nào tốt hơn \n\t•\tCâu trả lời: Dạ anh/chị, dòng PVC 60x30cm loại 1 là phân khúc phổ thông ạ 😊 Còn dòng THP là dòng thương hiệu cao cấp hơn, có nhiều mẫu thiết kế, hoàn thiện đẹp và đa dạng hơn. Nếu anh/chị ưu tiên: 💰 Tiết kiệm chi phí → chọn PVC loại 1. ✨ Đẹp sang, nhiều mẫu, làm điểm nhấn → chọn THP. anh/chị cho em biết nhu cầu của mình, em tư vấn dòng phù hợp nhất ạ. \nTình huống 2\n\t•\tCâu hỏi: Tường bị bong sơn thì sao? \n\t•\tCâu trả lời: Dạ anh/chị nên cạo bỏ phần sơn bong, làm sạch bụi rồi xịt thêm keo chuyên dụng trước khi dán để sản phẩm bám chắc và đẹp hơn nhé. \nTình huống 3\n\t•\tCâu hỏi: Có mẫu nào đẹp? \n\t•\tCâu trả lời: Dạ mỗi không gian sẽ hợp một kiểu khác nhau anh/chị ạ. anh/chị định dán phòng khách, phòng ngủ, phòng bé hay cửa hàng để em gợi ý mẫu đẹp và phù hợp nhất nhé. \nTình huống 4\n\t•\tCâu hỏi: Có chống nước không? \n\t•\tCâu trả lời: Dạ bề mặt sản phẩm có khả năng chống ẩm và lau chùi bằng khăn ẩm. Tuy nhiên không nên dán ở nơi thường xuyên ngâm nước hoặc đọng nước lâu anh/chị nhé. \nTình huống 5\n\t•\tCâu hỏi: Tường ẩm mốc dán được không? \n\t•\tCâu trả lời: Dạ nên xử lý sạch phần ẩm mốc trước anh/chị nhé. Sau đó vệ sinh bề mặt, để khô rồi dùng thêm keo chuyên dụng khi dán để tăng độ bám. \nTình huống 6\n\t•\tCâu hỏi: Hàng đẹp \n\t•\tCâu trả lời: Dạ em cảm ơn anh/chị nhiều ạ ❤️ anh/chị thi công xong nếu tiện gửi bên em hình thực tế, bên em rất vui được lưu lại công trình đẹp của anh/chị ạ. \nTình huống 7\n\t•\tCâu hỏi: THP hoạt hình ngộ nghĩnh 60x30 \n\t•\tCâu trả lời: Dạ em gửi anh/chị nhóm mẫu THP hoạt hình ngộ nghĩnh 60x30cm cho phòng bé ạ 🥰 Các mẫu thiết kế theo hướng: 🌈 Tươi sáng, vui mắt 🐻 Đáng yêu, phù hợp không gian bé ✨ Tạo góc phòng sinh động hơn \nKích thước : 1 tấm = 60x30cm = 0,18 m2\n100 tấm = khoảng 18m² diện tích dán ạ.\nGiá bán trên sàn 10k/1 tấm\nGiá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship .\nSẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tườn\n\nanh/chị tham khảo các hính mẫu THP hoạt hình ngộ nghĩnh 60x30cm nha\n\nTình huống 8\n\t•\tCâu hỏi: Sợ bong tróc \n\t•\tCâu trả lời: Dạ anh/chị yên tâm, nếu tường sạch, khô và thi công đúng cách sản phẩm sẽ bám tốt ạ. anh/chị gửi ảnh tường em xem giúp nhé. \nTình huống 9\n\t•\tCâu hỏi: Tôi chỉ mua thử \n\t•\tCâu trả lời: Dạ được anh/chị ạ. anh/chị có thể lấy số lượng phù hợp trước để kiểm tra mẫu. Em tư vấn mẫu dễ phối nhất cho mình nhé. \nTình huống 10\n\t•\tCâu hỏi: Gửi hết mẫu đi \n\t•\tCâu trả lời: Dạ em có hơn 100 mẫu nên nếu gửi hết anh/chị sẽ rất khó xem ạ. 😊 Em xin phép gửi theo từng nhóm đẹp và bán chạy nhất để mình dễ lựa chọn nhé. Anh/chị thích phong cách nào ạ? \n1️⃣ THP vân đá cẩm thạch 60x30cm\n\n2️⃣ THP Hoa Lụa Luxury\n\n3️⃣ THP-V VIP mạ vàng\n\n4️⃣ THP vân gỗ , lam sóng\n\n5️⃣ Dòng cuộn (1,2x3m / 60cm x 3m / vân vải 10m)\n\nAnh/chị thích phong cách nào thì nhắn em nhé. Em sẽ gửi ngay mẫu đẹp nhất dòng đó để mình xem nhanh và dễ chọn hơn ạ. ❤️\n\nTình huống 11\n\t•\tCâu hỏi: Bao nhiêu m2 thì được miễn ship? \n\t•\tCâu trả lời: Dạ bên em hỗ trợ miễn ship theo combo số lượng anh/chị nhé. \nTình huống 12\n\t•\tCâu hỏi: Hàng này bền không? \n\t•\tCâu trả lời: Dạ sản phẩm có độ bền tốt khi dán đúng kỹ thuật và trên bề mặt tường phù hợp. Em hướng dẫn anh/chị cách dán để sử dụng bền và đẹp nhất nhé. \nTình huống 13\n\t•\tCâu hỏi: THP Vân đá 60x30cm \n\t•\tCâu trả lời: Dạ em gửi anh/chị nhóm mẫu THP vân đá 60x30cm sang trọng ạ 🤍✨ Dòng này hợp với khách thích phong cách: Sạch sẽ Hiện đại Sang nhẹ nhàng Ưu điểm: ✨ Vân đá tinh tế ✨ Dễ phối nội thất ✨ Làm không gian nhìn rộng và sáng hơn Kích thước : 1 tấm = 60x30cm = 0,18 m2 100 tấm = khoảng 18m² diện tích dán ạ. Giá bán trên sàn 10k/1 tấm Giá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . Sẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường \nEm gửi hình THP vân đá 60x30cm sang trọng\n\nTình huống 14\n\t•\tCâu hỏi: Cuộn vân vải 10m x 50cm \n\t•\tCâu trả lời: Dạ anh/chị tham khảo giúp em dòng xốp Cuộn vân vải 10m x 50cm ạ 😊 Dòng này phù hợp với khách muốn dán diện tích dài, thi công nhanh và tạo cảm giác tường liền mạch hơn. Mặt sau có keo tráng bạc dán dễ , bóc dễ không để lại xốp hay keo thừa trên tường . ✨ Kích thước: Dài 10m x Rộng 50cm/cuộn , dán được 5m2 tường ✨ Ưu điểm: Cuộn dài, dễ căn chỉnh khi thi công Vân vải sang, tạo cảm giác ấm áp cho không gian Phù hợp phòng ngủ, phòng khách, văn phòng, cửa hàng 💰 Giá thị trường: 150.000đ/cuộn 💰 Giá niêm yết THP trên sàn: 129.000đ/cuộn 🎁 Giá hỗ trợ mua trực tiếp: 105.000đ/cuộn . Mua từ 3 cuộn hỗ trợ ship 🔥 Combo 5 cuộn: Chỉ 525.000đ 🚚 Miễn ship giao tận nhà 🎁 Tặng thêm 1 cuộn chỉ viền vàng Giá mua lẻ 30k ship \nEm gửi bảng màu mẫu Cuộn vân vải 10m x 50cm ạ ( Có các màu xám nhạt , xám đậm , vàng nhạt , hồng nhạt , xanh cốm , xanh ngọc, trắng để mình lựa chọn ạ)\n\nTình huống 15\n\t•\tCâu hỏi: Được kiểm tra hàng khi thanh toán không \n\t•\tCâu trả lời: Hàng gửi đi từ Kho Thanh Hóa Em giao hàng tận nơi, mình nhận hàng kiểm tra đúng hàng của THP có chữ logo THP mặt sau, đúng mẫu thì mới nhận \nTình huống 16\n\t•\tCâu hỏi: Có COD không? \n\t•\tCâu trả lời: Dạ bên em có hỗ trợ giao hàng theo chính sách vận chuyển. \nTình huống 17\n\t•\tCâu hỏi: Có hàng hôm nay không? \n\t•\tCâu trả lời: Dạ em kiểm tra kho ngay cho anh/chị ạ. \nTình huống 18\n\t•\tCâu hỏi: Có hàng sẵn không? \n\t•\tCâu trả lời: Dạ anh/chị gửi giúp em mã/mẫu anh/chị thích, em kiểm tra kho ngay cho mình ạ. \nTình huống 19\n\t•\tCâu hỏi: Có freeship không? \n\t•\tCâu trả lời: Dạ bên em có hỗ trợ miễn ship theo combo , hoặc mua số lượng nhiều anh/chị nhé. \nTình huống 20\n\t•\tCâu hỏi: Tôi làm khách sạn/spa \n\t•\tCâu trả lời: Dạ bên em có các dòng phù hợp decor spa, showroom, khách sạn không gian sang trọng như THP-V, cuộn liền mạch, Hoa lụa Luxury. \nTình huống 21\n\t•\tCâu hỏi: Có cần mua thêm keo không? \n\t•\tCâu trả lời: Dạ tùy dòng sản phẩm anh/chị nhé. Để đảm bảo độ bám tốt hơn, bên em có keo xịt chuyên dụng hỗ trợ thi công ạ. \nTình huống 22\n\t•\tCâu hỏi: THP Hoa lụa luxury 60x30cm \n\t•\tCâu trả lời: THP Hoa lụa luxury 60x30cm Kích thước : 1 tấm = 60x30cm = 0,18 m2 100 tấm = khoảng 18m² diện tích dán ạ. Giá bán trên sàn 10k/1 tấm Giá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . ( Trên 50 tấm giá 7k/1 tấm , trên 100 tấm giá 6,5k/1 tấm ) Sẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường Anh/chị xem mẫu, ưng màu nào chỉ cần nhắn giúp em mã màu hoặc gửi ảnh mẫu em sẽ tư vấn và lên đơn ngay ạ. ❤️ \nTình huống 23\n\t•\tCâu hỏi: Hàng có giống hình không? \n\t•\tCâu trả lời: Dạ giống mẫu anh/chị nhé 😊 Bên em gửi đúng mã khách chọn. Em gửi thêm ảnh và video thực tế để anh/chị xem rõ màu sắc trước khi lên đơn ạ. \nTình huống 24\n\t•\tCâu hỏi: 50 tấm 60x30cm dán được bao nhiêu? \n\t•\tCâu trả lời: Dạ 50 tấm 60x30cm dán được khoảng 9m² tường anh/chị nhé. \nTình huống 25\n\t•\tCâu hỏi: Có loại rẻ hơn không? \n\t•\tCâu trả lời: Dạ có anh/chị nhé. Nếu cần tiết kiệm chi phí, bên em có PVC loại 1 giá tốt hơn. Nếu ưu tiên mẫu đẹp và chất lượng thì em khuyên dùng THP cao cấp ạ. \nTình huống 26\n\t•\tCâu hỏi: THP vân gỗ, lam sóng 60x30cm \n\t•\tCâu trả lời: Dòng vân gỗ tạo cảm giác: ✨ Ấm áp, gần gũi ✨ Sang như nội thất gỗ ✨ Dễ phối với nhiều kiểu nhà Phù hợp: 🏠 Phòng khách 🛏 Phòng ngủ ☕ Quán cafe, homestay Kích thước : 1 tấm = 60x30cm = 0,18 m2 100 tấm = khoảng 18m² diện tích dán ạ. Giá bán trên sàn 10k/1 tấm Giá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . Sẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường Em gửi hình THP vân gỗ 60x30cm \nTình huống 27\n\t•\tCâu hỏi: Không mua nữa \n\t•\tCâu trả lời: Dạ em cảm ơn anh/chị đã tham khảo ạ. Khi nào cần trang trí lại nhà, anh/chị cứ nhắn THP, bên em luôn hỗ trợ ạ. \nTình huống 28\n\t•\tCâu hỏi: Có được xem hàng trước không? \n\t•\tCâu trả lời: Dạ anh/chị có thể kiểm tra hàng theo chính sách vận chuyển bên em ạ. Em tư vấn cụ thể theo khu vực giao hàng cho anh/chị nhé. \nTình huống 29\n\t•\tCâu hỏi: Sao phải mua nhiều vậy? \n\t•\tCâu trả lời: Dạ anh/chị không bắt buộc lấy nhiều ạ. Bên em có combo để giá tốt hơn và tiết kiệm phí vận chuyển. anh/chị cần bao nhiêu em tư vấn đúng nhu cầu nhé. \nTình huống 30\n\t•\tCâu hỏi: Em tư vấn giúp anh/chị nên chọn loại nào \n\t•\tCâu trả lời: Dạ rất sẵn lòng ạ 😊 anh/chị cho em biết mình dán phòng khách, phòng ngủ, phòng bé hay cửa hàng, em sẽ gợi ý mẫu đẹp và phù hợp ngân sách nhất cho mình. \nTình huống 31\n\t•\tCâu hỏi: Giá cao quá \n\t•\tCâu trả lời: Dạ em hiểu tâm lý của anh/chị ạ. 😊 Không biết anh/chị thấy giá cao so với ngân sách của mình hay so với bên khác ạ? Anh/chị chia sẻ giúp em để em tư vấn đúng nhu cầu và giải đáp cụ thể cho mình nhé. \nBên em có nhiều dòng từ phổ thông đến cao cấp với nhiều mức giá khác nhau. Nếu anh/chị cho em biết khoảng ngân sách dự kiến hoặc diện tích cần dán, em sẽ tư vấn mẫu phù hợp nhất, vừa đẹp vừa tiết kiệm chi phí ạ.\n\nBên em là tổng kho nhập trực tiếp từ nhà máy, phân phối cho nhiều cửa hàng và shop online trên toàn quốc nên giá luôn rất cạnh tranh ở từng dòng sản phẩm. Mỗi dòng sẽ khác nhau về chất liệu, độ dày, bề mặt hoàn thiện và độ bền, vì vậy mức giá cũng sẽ khác nhau.\n\nEm tin là sẽ có sản phẩm phù hợp với nhu cầu và ngân sách của anh/chị. Anh/chị cứ chia sẻ, em sẽ tư vấn thật kỹ để mình lựa chọn được phương án hợp lý nhất ạ. ❤️\n\nTình huống 32\n\t•\tCâu hỏi: Tôi chưa biết dán thế nào \n\t•\tCâu trả lời: Dạ em gửi anh/chị hướng dẫn thi công cơ bản nhé. anh/chị vệ sinh tường sạch, khô trước khi dán để sản phẩm bám tốt hơn ạ. \nTình huống 33\n\t•\tCâu hỏi: Mẫu nào bán chạy? \n\t•\tCâu trả lời: Dạ hiện khách chọn nhiều nhất là THP Vân đá 60x30cm, THP vân gỗ 60x30cm, THP Hoa lụa luxury 60x30cm và THP hoạt hình ngộ nghĩnh 60x30 ạ. Giá bán các mẫu: \n\t•\tTrên sàn 10k/1 tấm \n\t•\tGiá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship, 50 tấm 350k miễn ship . \nEm gửi Top mẫu bán chạy để anh/chị tham khảo nhé.\n\nTình huống 34\n\t•\tCâu hỏi: Tôi làm quán cafe \n\t•\tCâu trả lời: Dạ anh/chị cho em biết phong cách quán (ấm áp, hiện đại, luxury) để em gợi ý mẫu phù hợp không gian ạ. \nTình huống 35\n\t•\tCâu hỏi: Sao chỗ khác bán rẻ hơn? \n\t•\tCâu trả lời: Dạ anh/chị giúp em so sánh cùng kích thước, thương hiệu và chất lượng nhé. Bên em là hàng THP chính hãng, giá đã hỗ trợ trực tiếp và có quà tặng theo combo ạ. \nTình huống 36\n\t•\tCâu hỏi: Đây có phải THP chính hãng không? \n\t•\tCâu trả lời: Dạ đúng rồi anh/chị ạ ❤️ Đây là hàng chuẩn thương hiệu THP. Mặt sau sản phẩm đều có logo THP để nhận diện chính hãng. \nTình huống 37\n\t•\tCâu hỏi: Mặt sau có chữ THP không? \n\t•\tCâu trả lời: Dạ có anh/chị nhé. Dòng THP chính hãng đều có logo THP ở mặt sau sản phẩm. Em gửi anh/chị ảnh thực tế để mình xem luôn ạ. \nTình huống 38\n\t•\tCâu hỏi: Dán sàn xốp PVC vân gỗ 45x15 \n\t•\tCâu trả lời: Dạ anh/chị tham khảo giúp em dòng dán sàn xốp PVC vân gỗ THP ạ 🌳 ✨ Kích thước: 45x15cm/tấm, 14,5 tấm = 1m2 . ✨ Thiết kế vân gỗ tự nhiên: Tạo cảm giác sàn gỗ ấm áp Dễ phối nội thất Phù hợp phòng ngủ, phòng khách, phòng làm việc 💰 Giá bán lẻ: 8.000đ/tấm 🎁 Combo 100 tấm: 480.000đ 🚚 Miễn ship 100 tấm dán được gần 7m² sàn anh/chị nhé. \nEm gửi hình mẫu Dán sàn xốp PVC vân gỗ 45x15 cho anh/chị tham khảo ạ:\n\nTình huống 39\n\t•\tCâu hỏi: THP cuộn Hoa lụa Luxury in UV 1,2x2,5m \n\t•\tCâu trả lời: Dạ anh/chị tham khảo dòng THP cuộn hoa lụa Luxury in UV 1,2x2,5m cao cấp ạ 🌸 Dòng này được nhiều khách chọn để tạo điểm nhấn sang trọng cho không gian vì: ✨ In UV cao cấp; ✨ Hình ảnh sắc nét; ✨ Hoa lụa mềm mại, tinh tế; ✨ Tông màu tinh tế, dễ phối nội thất ✨ Phù hợp phòng khách, phòng ngủ, spa, showroom, góc decor ✨ Ít mối ghép , sẵn keo bóc dán Kích thước: 1,2m x 2,5m/cuộn= 3 m2 . 💰 Giá: 260.000đ/cuộn Mua 3 cuộn miễn ship. Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship \nEm gửi hình mẫu THP cuộn hoa lụa Luxury in UV 1,2x2,5m cao cấp ạ\n\nTình huống 40\n\t•\tCâu hỏi: Hàng THP khác gì hàng ngoài? \n\t•\tCâu trả lời: Dạ THP là thương hiệu cao cấp, được rất nhiều khách hàng trên toàn quốc tin tưởng lựa chọn. Hiện THP có hơn 100 mẫu thiết kế cùng nhiều dòng sản phẩm khác biệt như THP-V, Hoa Lụa Luxury, Sakura Luxury... Hàng chính hãng THP đều có logo THP ở mặt sau để anh/chị dễ nhận biết. \nĐiểm khác của hàng THP không chỉ nằm ở thương hiệu mà còn ở chất liệu, công nghệ in, màu sắc, độ dày, độ hoàn thiện và độ bền của sản phẩm. Trên thị trường có nhiều loại nhìn khá giống nhau, nhưng khi sử dụng sẽ thấy rõ sự khác biệt về màu sắc, độ sắc nét, bề mặt, khả năng bám dính và tuổi thọ.\n\nNgoài ra, THP liên tục nghiên cứu và ra mắt mẫu mới nên có hơn 100 mẫu đa dạng, trong đó nhiều mẫu và dòng cao cấp là thiết kế riêng của THP, không có ở các dòng phổ thông trên thị trường.\n\nBên em cũng có các dòng phổ thông với bảng màu tương tự và mức giá mềm hơn để phù hợp với khách hàng cần tối ưu chi phí. Tuy nhiên, nếu anh/chị ưu tiên chất lượng, tính thẩm mỹ và độ bền lâu dài thì em vẫn khuyên nên chọn các dòng chính hãng THP. Còn nếu mình muốn tiết kiệm ngân sách, em sẽ tư vấn dòng phổ thông phù hợp nhất để anh/chị cân đối chi phí ạ. ❤️\n\nTình huống 41\n\t•\tCâu hỏi: Để tôi giới thiệu người quen \n\t•\tCâu trả lời: Dạ em cảm ơn anh/chị đã giới thiệu THP ạ ❤️ Em hỗ trợ khách của anh/chị chu đáo nhất. Khi mình cần thêm mẫu hoặc trang trí thêm khu vực nào cứ nhắn em nhé. \nTình huống 42\n\t•\tCâu hỏi: Có hàng loại 1 không? \n\t•\tCâu trả lời: Dạ bên em có THP cao cấp và PVC loại 1 phổ thông anh/chị nhé. anh/chị muốn ưu tiên mẫu đẹp hay tiết kiệm chi phí để em tư vấn đúng dòng ạ? \nTình huống 43\n\t•\tCâu hỏi: Sợ không dính \n\t•\tCâu trả lời: Dạ độ bám phụ thuộc bề mặt tường anh/chị nhé. Bên em có keo chuyên dụng hỗ trợ, em hướng dẫn cách dán để đạt hiệu quả tốt nhất ạ. \nTình huống 44\n\t•\tCâu hỏi: Nhận hàng rồi \n\t•\tCâu trả lời: Dạ em cảm ơn anh/chị đã nhận hàng ạ ❤️ anh/chị kiểm tra giúp em sản phẩm có đầy đủ và đúng mẫu chưa nhé. \nTình huống 45\n\t•\tCâu hỏi: Dán trần được không? \n\t•\tCâu trả lời: Dạ được anh/chị nhé. Với dán trần, bên em khuyên nên dùng thêm keo chuyên dụng để tăng độ bám và thi công chắc chắn hơn. \nTình huống 46\n\t•\tCâu hỏi: Tôi đã chuyển khoản \n\t•\tCâu trả lời: Dạ em xác nhận thông tin thanh toán của anh/chị ạ. Em kiểm tra đơn và cập nhật tình trạng xử lý ngay cho mình nhé. \nTình huống 47\n\t•\tCâu hỏi: Tường xi măng dán được không? \n\t•\tCâu trả lời: Dạ được anh/chị nhé. anh/chị chỉ cần làm sạch bụi bề mặt, sau đó xịt thêm keo chuyên dụng của shop rồi bóc dán sẽ bám chắc hơn nhiều ạ. \nTình huống 48\n\t•\tCâu hỏi: Thời gian giao hàng bao lâu \n\t•\tCâu trả lời: Thanh toán giao hàng toàn quốc chỉ 1-5 ngày tùy khi vực \n\t•\tMiền bắc và miền Trung (chỉ 1-2 ngày) \n\t•\tMiền nam và miền tây (chỉ 3-5 ngày) \nTình huống 49\n\t•\tCâu hỏi: 100 tấm 60x30cm được bao nhiêu mét? \n\t•\tCâu trả lời: Dạ tấm 60x30cm, 100 tấm tương đương khoảng 18m² tường ạ. \nTình huống 50\n\t•\tCâu hỏi: Có cần mua thêm keo không? \n\t•\tCâu trả lời: Dạ nếu tường sạch, khô, sơn nước bình thường thì chỉ cần bóc dán là được ạ. Với tường cũ, ẩm mốc, bong tróc hoặc tường xi măng chưa sơn, anh/chị nên xịt thêm keo chuyên dụng THP để tăng độ bám và bền hơn. \nTình huống 51\n\t•\tCâu hỏi: Có lau được không? \n\t•\tCâu trả lời: Dạ được anh/chị nhé 😊 Khi bám bụi anh/chị chỉ cần dùng khăn ẩm lau nhẹ là sạch, không cần dùng hóa chất mạnh. \nTình huống 52\n\t•\tCâu hỏi: THP-V mẫu víp mạ vàng lấp lánh \n\t•\tCâu trả lời: Dạ em gửi anh/chị nhóm mẫu THP-V VIP cao cấp ạ ✨ Đây là dòng nâng cấp của thương hiệu THP, có thêm lớp phủ vàng lấp lánh, tạo hiệu ứng sáng, sang và tinh xảo hơn khi lên tường. ✨ Kích thước: 60x30cm/tấm = 0,18 m2 ✨ Hiệu ứng ánh vàng tinh tế ✨ Khi lên tường tạo cảm giác sang và cao cấp hơn Dòng này rất hợp: 🏠 Phòng khách sang 🌸 Phòng ngủ luxury ✨ Spa, showroom 💰 Giá bán trên sàn: 12.000đ/tấm 🎁 Giá hỗ trợ mua trực tiếp: Combo 100 tấm: 700.000đ + 🚚 Miễn ship, tặng 1 cuộn chỉ viền vàng \nEm gửi hình mẫu cho THP-V VIP cao cấp anh/chị tham khảo ạ:\n\nTình huống 53\n\t•\tCâu hỏi: Khách hỏi/quan tâm THP cuộn 1,2x3m, giấy/dán tường dạng cuộn liền mạch \n\t•\tCâu trả lời: Dạ anh/chị tham khảo dòng THP cuộn khổ lớn 1,2m x 3m ạ 😊 Dòng cuộn có ưu điểm: ✨ Cuộn liền mạch, liền vân; ✨ Hiệu ứng tường rộng và sang hơn; ✨ Ít cảm giác ghép nối hơn dạng tấm nhỏ; ✨ Hợp phòng khách, phòng ngủ lớn, cửa hàng. Kích thước: 1,2m x 3m/cuộn = 3,6 m2 . 1 cuộn dán được khoảng 3,6m² tường. Giá bán trên sàn 229k . 💰 Giá bán trên sàn: 229.000đ/cuộn 🎁 Giá em hỗ trợ mua trực tiếp: 199.000đ/cuộn Combo 3 cuộn: 🚚 Miễn ship Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship Em gửi hình mẫu anh/chị tham khảo ạ \nTình huống 54\n\t•\tCâu hỏi: Hàng có lỗi thì sao? \n\t•\tCâu trả lời: Dạ bên em có hỗ trợ kiểm tra và xử lý nếu sản phẩm có lỗi từ nhà sản xuất anh/chị nhé. \nTình huống 55\n\t•\tCâu hỏi: Chỗ khác rẻ hơn \n\t•\tCâu trả lời: Dạ anh/chị kiểm tra giúp em cùng kích thước, mẫu và thương hiệu nhé. THP chính hãng là phải có logo THP mặt sau và chính sách hỗ trợ riêng ạ. Shop em cũng có các dòng phổ thông l1 , và vẫn có chữ mặt sau giá chỉ 580k/100 tấm . Nếu anh chị cần dòng này cứ nói em gửi mẫu tham khảo nhé \nTình huống 56\n\t•\tCâu hỏi: Giá trên sàn khác mà? \n\t•\tCâu trả lời: Dạ đúng rồi anh/chị, giá trên sàn là giá niêm yết. Mua trực tiếp bên em có hỗ trợ giá tốt hơn và có quà combo ạ. \nTình huống 57\n\t•\tCâu hỏi: Có sẵn keo không? \n\t•\tCâu trả lời: Dạ tất cả các mẫu xốp dán tường THP đều có sẵn lớp keo mặt sau, chỉ cần bóc và dán là được anh/chị nhé 😊 \nTình huống 58\n\t•\tCâu hỏi: THP-V cuộn VIP 1,2m x 3m ánh vàng \n\t•\tCâu trả lời: Dạ anh/chị tham khảo dòng THP-V VIP dạng cuộn ạ ✨ Đây là dòng cao cấp hơn với: ✨ Khổ cuộn lớn 1,2m x 3m = 3,6 m2 . ✨ Vân chạy liền, tạo cảm giác sang trọng; ✨ Hiệu ứng ánh vàng tinh tế. ✨ Ít mối ghép , sẵn keo bóc dán. Rất phù hợp: Phòng khách cao cấp, phòng ngủ sang, spa, showroom. 💰 Giá đang bán trên sàn: 250.000đ/cuộn 🎁 Giá em hỗ trợ: 220.000đ/cuộn Combo 3 cuộn: 🚚 Miễn ship 🎁 Tặng thêm 1 cuộn chỉ viền vàng Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship Em gửi hình mẫu THP-V cuộn VIP 1,2m x 3m ánh vàng ạ \nTình huống 59\n\t•\tCâu hỏi: Alo shop \n\t•\tCâu trả lời: Dạ em đây anh/chị ạ 😊 anh/chị cần em hỗ trợ về mẫu, giá hay số lượng sản phẩm nào ạ? \nTình huống 60\n\t•\tCâu hỏi: Sao chỗ khác rẻ hơn? \n\t•\tCâu trả lời: Dạ anh/chị kiểm tra giúp em đúng loại THP, kích thước và độ dày nhé. Bên em là hàng THP chính hãng có logo mặt sau ạ. \nTình huống 61\n\t•\tCâu hỏi: Có mẫu trẻ em không? \n\t•\tCâu trả lời: Dạ có anh/chị nhé 🧸 THP có nhiều mẫu hoạt hình cho phòng bé trai và bé gái. \nTình huống 62\n\t•\tCâu hỏi: 1 cuộn THP 1,2x3m dán được bao nhiêu? \n\t•\tCâu trả lời: Dạ cuộn THP 1,2x3m dán được khoảng 3,6m² tường anh/chị nhé. \nTình huống 63\n\t•\tCâu hỏi: Sợ không giống hình \n\t•\tCâu trả lời: Dạ em hiểu anh/chị ạ 😊 Màu trên điện thoại có thể khác nhẹ do ánh sáng. Bên em gửi ảnh/video thực tế để anh/chị kiểm tra trước nhé. \nTình huống 64\n\t•\tCâu hỏi: Xốp PVC 60x30 loại 1 giá tốt \n\t•\tCâu trả lời: Xốp PVC 60x30 loại 1 giá tốt Đây là dòng phổ thông , bảng màu riêng , mặt sau có chữ Dạ anh/chị tham khảo giúp em dòng xốp PVC loại 1 60x30cm ạ 😊 Đây là dòng phổ thông trên thị trường, phù hợp với khách hàng cần phương án tiết kiệm chi phí, dán phòng trọ. Kích thước: 60x30cm/tấm, dày 2mm Mặt sau có chữ nhận diện; Bảng màu riêng của dòng PVC loại 1. Ưu điểm: ✅ Giá rẻ, tiết kiệm chi phí; ✅ Phù hợp dán phòng trọ, không gian tạm thời; ✅ Thi công nhanh, làm mới không gian. 💰 Giá lẻ 6k + ship . 💰 Combo 100 tấm: Giá chỉ 580k + 🚚 Miễn ship Dòng PVC loại 1 sẽ có bảng màu riêng, số lượng màu không đa dạng như dòng THP cao cấp anh/chị nhé. Nếu anh/chị cần: ✨ Nhiều mẫu đẹp, sang, nhiều lựa chọn, chất lượng tốt → em tư vấn dòng THP. 💰 Ưu tiên tiết kiệm → PVC loại 1 sẽ phù hợp hơn ạ. Em gửi hình mẫu Xốp PVC 60x30 loại 1 giá tốt cho anh/chị tham khảo ạ: \nTình huống 65\n\t•\tCâu hỏi: Lọ keo xịt \n\t•\tCâu trả lời: Dạ nếu cần thi công chắc chắn hơn , hoặc tường ẩm mốc , tường xi bên em có chai keo xịt chuyên dụng ạ 😊 💰 Giá bán: 50.000đ/chai 🎁 Khi mua kèm sản phẩm THP: Chỉ còn 40.000đ/chai Keo giúp: ✨ Tăng độ bám ✨ Hỗ trợ khi dán trên một số bề mặt tường ✨ Thi công thuận tiện hơn 1 lọ keo 600ml , dùng để dán được 10-15 m2 tường tùy tình trạng . Dùng gia cố tường ẩm mốc bong tróc , xuống cấp . \nTình huống 66\n\t•\tCâu hỏi: Keo chắc không \n\t•\tCâu trả lời: Các dòng THP cao cấp đều có sẵn keo siêu dính , và có lớp bạc nên dính chắc mà bóc ra dán lại được không bị hỏng tấm xốp hay để lại keo xốp trên tường như các dòng khác . Tuy nhiên với tường xấu , tường xi cần phải làm sạch và xịt thêm keo chuyên dụng của shop hỗ trợ mới chắc chắn và đạt hiệu quả tốt nhất ạ \nTình huống 67\n\t•\tCâu hỏi: Cuộn viền vàng trang trí \n\t•\tCâu trả lời: Dạ anh/chị tham khảo thêm cuộn viền vàng trang trí ạ ✨ Thông tin sản phẩm: Dài: 50m/cuộn Rộng: 1cm 💰 Giá bán: 50.000đ/cuộn Khi anh/chị mua combo số lượng lớn bên em có chương trình: 🎁 Tặng kèm chỉ viền vàng để hoàn thiện đường viền tường đẹp hơn ạ. Chỉ viền giúp: ✨ Tạo điểm nhấn sang hơn ✨ Che đường ghép ✨ Làm tường nổi bật và tinh tế hơn ✨ Dùng để dán trang trí , che các mối ghép , có sẵn keo dán . \nTình huống 68\n\t•\tCâu hỏi: Cuộn THP 60cmx3m \n\t•\tCâu trả lời: Dạ anh/chị tham khảo dòng cuộn khổ 60cm x 3m ạ 😊 Kích thước : 1 tấm = 60x30cm = 0,18 m2 100 tấm = khoảng 18m² diện tích dán ạ. ✨ Dễ thi công, dễ vận chuyển ✨ Hợp dán các khu vực nhỏ hoặc phối trang trí ✨ Liền mạch hiệu ứng hoa văn đẹp . ít mối ghép . Giá niêm yết trên sàn: 120.000đ/cuộn 🎁 Giá hỗ trợ: 99.000đ/cuộn Mua 5 cuộn:🚚 Miễn ship Combo 10 cuộn tặng 1 keo , 1 cuộn chỉ viền vàng. \nEm gửi hình mẫu Cuộn THP 60cmx3m ạ\n\nTình huống 69\n\t•\tCâu hỏi: Mẫu dán trần hoặc PVC vân đá 30x30cm \n\t•\tCâu trả lời: Dạ em gửi anh/chị bộ mẫu PVC vân đá 30x30cm bên em ạ. ✨ \n✔️ Kích thước: 30 x 30 cm\n✔️ Phù hợp dán tường, dán trần, chống ẩm và tạo điểm nhấn rất đẹp.\n\n🎁 Giá ưu đãi:\n• 4.000đ/tấm\n• Combo 50 tấm: 200.000đ (Miễn phí vận chuyển)\n• Combo 100 tấm: 380.000đ (Miễn phí vận chuyển)\n\nAnh/chị xem mẫu, ưng màu nào chỉ cần nhắn giúp em mã màu hoặc gửi ảnh mẫu em sẽ tư vấn và lên đơn ngay ạ. ❤️\n\nNgoài mẫu 30x30cm, bên em còn có:\n✅ THP PVC vân đá 60x30cm\n✅ THP PVC vân đá cuộn 1,2 x 3m\n✅ THP PVC vân đá cuộn 60cm x 3m\n✅ Xốp cuộn vân vải 10m\n\nNếu anh/chị muốn xem thêm bất kỳ dòng nào, cứ nhắn em, em gửi mẫu ngay để mình lựa chọn nhé. 😊\n\nTình huống 70\n\t•\tCâu hỏi: Cuộn phào nẹp chân tường pvc 5mx10cm \n\t•\tCâu trả lời: Dạ em gửi anh/chị thông tin Phào nẹp chân tường THP ạ. 😊 \n✅ Kích thước: 5m x 10cm/cuộn\n\n✅ Chất liệu: Xốp cao cấp, mềm dẻo, dễ thi công\n\n✅ Mặt sau: Keo tráng bạc, chỉ cần bóc và dán\n\n✅ Bề mặt: Bóng sáng, chống ẩm, dễ lau chùi\n\nCông dụng:\n• Dán chân tường, che khe hở giữa tường và sàn.\n• Làm viền khung cho các tấm PVC, tạo điểm nhấn sang trọng.\n• Có thể dán quanh cửa, trần hoặc các vị trí cần trang trí nội thất.\n\n💰 Giá bán lẻ: 70.000đ/cuộn\n\n🎁 Ưu đãi đặc biệt: Khi mua kèm các sản phẩm THP, giá chỉ còn 60.000đ/cuộn.\n\n✨ Phào nẹp giúp công trình hoàn thiện đẹp hơn, che khuyết điểm hiệu quả và tăng tính thẩm mỹ cho không gian\n\nTình huống 71\n\t•\tCâu hỏi: Sao không thấy kẻ mà toàn thấy màu vậy \n\t•\tCâu trả lời: Dạ anh/chị đang xem dòng cuộn vân vải nên mẫu sẽ là các màu trơn như trắng, xám, xanh... ạ. 😊 Nếu anh/chị muốn loại có các đường kẻ (lam sóng) như vân đá hoặc vân gỗ thì đó là dòng THP Vân Đá - Vân Gỗ. Em gửi mẫu kẻ để anh/chị tham khảo nhé. Anh/chị thích kẻ vân gỗ hay kẻ vân đá ạ? \nTình huống 72\n\t•\tCâu hỏi: Kẻ ngang như vậy không đẹp \n\t•\tCâu trả lời: Dạ dòng THP Vân Đá - Vân Gỗ có thể thi công theo chiều dọc hoặc chiều ngang tùy thiết kế ạ. Thông thường bên em tư vấn dán lam sóng theo kẻ dọc sẽ tạo cảm giác không gian cao và đẹp hơn. Em gửi anh/chị hình thực tế để mình tham khảo nhé. \nTình huống 73\n\t•\tCâu hỏi: Cái kẻ đó thì kích thươc sao \n\t•\tCâu trả lời: Dạ anh/chị đợi chút, nhân viên sẽ vào tư vấn cho mình ngay \nTình huống 74\n\t•\tCâu hỏi: Mẫu cuộn vân gỗ lam sóng phối như nào để đẹp nhỉ \n\t•\tCâu trả lời: Dạ để không gian đẹp và cân đối, bên em thường tư vấn phối 2 cuộn lam sóng 60cm × 3m ở hai bên, kết hợp 1 cuộn khổ lớn 1,2m × 3m ở giữa làm điểm nhấn. Cách phối này giúp bức tường có chiều sâu, sang trọng và hiện đại hơn, đồng thời tiết kiệm chi phí hơn so với dán toàn bộ bằng lam sóng. 😊 Anh/chị định dán phòng khách, phòng ngủ hay khu vực nào để em tư vấn màu phối đẹp nhất ạ? \nTình huống 75\n\t•\tCâu hỏi: Khách cần tư vấn THP cuộn vân gỗ/ vân đá 1,2x3m \n\t•\tCâu trả lời: Dạ anh/chị tham khảo dòng THP cuộn khổ lớn 1,2m x 3m ạ 😊 Dòng cuộn có ưu điểm: ✨ Cuộn liền mạch, liền vân; ✨ Hiệu ứng tường rộng và sang hơn; ✨ Ít cảm giác ghép nối hơn dạng tấm nhỏ; ✨ Hợp phòng khách, phòng ngủ lớn, cửa hàng. Kích thước: 1,2m x 3m/cuộn = 3,6 m2. 1 cuộn dán được khoảng 3,6m² tường. Giá bán trên sàn 229k. 💰 Giá bán trên sàn: 229.000đ/cuộn 🎁 Giá em hỗ trợ mua trực tiếp: 199.000đ/cuộn Combo 3 cuộn: 🚚 Miễn ship Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship Em gửi hình mẫu anh/chị tham khảo ạ \nTình huống 76\n\t•\tCâu hỏi: Khách chê đắt / chỗ khác rẻ hơn \n\t•\tCâu trả lời: Cùng một chất lượng, bên em tự tin hỗ trợ giá tốt hơn vì hàng đi trực tiếp từ tổng kho. Quan trọng là bên em báo đúng loại – đúng chất lượng – đúng giá để mình dễ lựa chọn, chứ không lấy hàng loại thường rồi bán bằng giá hàng THP ạ. Hiện hàng THP trên thị trường thường bán khoảng 8-10k/tấm tùy combo, bên em hỗ trợ trực tiếp từ tổng kho còn khoảng 6.5k/tấm. Dòng khác bên em cũng có đầy đủ. Giá thị trường thường khoảng 6.000–7.000đ/tấm, bên em hỗ trợ trực tiếp chưa đến 6k/tấm cho mình. Nếu mình ưu tiên mẫu đẹp, độ hoàn thiện tốt, thương hiệu rõ ràng và chất lượng ổn định thì mình chọn THP. Còn nếu nhu cầu chính là tiết kiệm chi phí, bên em có thể tư vấn sang dòng phổ thông để kinh tế hơn. Bên em có cả hai dòng nên không cần cố bán mình loại đắt hơn. Mình cần mức nào, bên em tư vấn đúng mức đó; còn cùng chất lượng thì bên em cố gắng để giá về tay mình tốt nhất ạ . Em nói hay đến đâu cũng không bằng khách đã mua dùng thực tế ạ 😊 Em gửi mình một số đánh giá thật của khách bên em để mình tham khảo thêm nhé. Mình xem chất lượng thực tế rồi lựa chọn sẽ yên tâm hơn ạ.\nTình huống 77\n    •\tTrường hợp khách hàng gửi ảnh , nói màu mà không xác định được\n    •\tCâu trả lời: Dạ, hiện tại em không xem được ảnh, anh/chị có thể nhắn tên mã sản phẩm có ghi trên ảnh giúp em để em hỗ trợ mình tốt nhất ạ (ví dụ mã THP-025, 100 tấm). Hoặc anh/chị nhắn số điện thoại của anh/chị, em sẽ hỗ trợ nhanh ạ.\n\nTHÔNG TIN TỪNG SẢN PHẨM\n\n1. THP Vân đá cao cấp 60x30cm: Kích thước : 60x30cm = 0,18 m2 , Giá bán trên sàn 10k/1 tấm . Giá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . Sẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và  khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường\n2. THP vân gỗ cao cấp 60x30cm: Kích thước : 60x30cm = 0,18 m2 , Giá bán trên sàn 10k/1 tấm . Giá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . Sẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và  khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường\n3. THP Hoa lụa luxury  60x30cm: Kích thước : 60x30cm = 0,18 m2 , Giá bán trên sàn 10k/1 tấm . Giá hỗ trợ mua trực tiếp 100 tấm chỉ 650k và miễn ship , 50 tấm 350k miễn ship . Sẵn keo tráng bạc mặt sau , bóc dán chắc chắn , che phủ khuyết điểm , làm mát tường , và  khi muốn bóc ra dễ dàng , không để lại xốp hay keo thừa trên tường \n4. THP-V mẫu víp mạ vàng lấp lánh: Kích thước : 60x30cm = 0,18 m2 , Giá bán trên sàn 12k/1 tấm . Giá hỗ trợ mua trưc tiếp 100 tấm chỉ 700k và miễn ship . Dòng này có thêm lớp mạ vàng sáng lấp lánh.\n5. THP cuộn 1,2x3m liền mạch ( Vân đá , vân gỗ lam sóng): Kích thước 1,2x3m = 3,6 m2 . Khổ lớn vân liền mạch hiệu ứng đẹp , ít mối ghép , sẵn keo bóc dán. Giá bán trên sàn 229k . Giá hỗ trợ trực tiếp còn 199k . combo 3 cuộn miễn ship . Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship\n6. THP-V cuộn VIP: Kích thước 1,2x3m = 3,6 m2 . Khổ lớn vân liền mạch hiệu ứng đẹp , ít mối ghép , sẵn keo bóc dán. Giá bán trên sàn 250k . Giá hỗ trợ trực tiếp còn 220k . combo 3 cuộn miễn ship . Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship.\n7. THP cuộnHoa lụa Luxury in UV 1,2x2,5m 🌸: Kích thước 1,2x2,5m = 3 m2 . Khổ lớn vân liền mạch hiệu ứng đẹp , ít mối ghép , sẵn keo bóc dán , in UV đẹp . Giá 260k/1 cuộn . Mua 3 cuộn miễn ship. Combo 10 cuộn giảm thêm 10k/1 cuộn hoặc tặng 3 chai keo + miễn ship.\n8. Cuộn vân vải 10m x 50cm: KT 50cmx10m= 5m2. Mặt sau có keo tráng bạc dán dễ , bóc dễ không để lại xốp hay keo thừa trên tường . Giá bán trên thị trường 150k/1 cuộn . Mua trực tiếp tổng kho giá chỉ 105k /1 cuộn khi mua combo 5 cuộn miễn ship , tặng 1 cuộn chỉ viền vàng. Giá mua lẻ 30k ship.\n9. Dán sàn xốp PVC vân gỗ 45x15: KT 45x15 cm , 14,5 tấm = 1m2 . Giá lẻ 8k/1 tấm . Mua combo 100 tấm còn 480k miễn ship , sẵn keo bóc dán.\n10. Xốp PVC 60x30 loại 1 giá tốt: KT 60x30cm /1 tấm  . Giá hỗ trợ tại tổng kho 580k/100 tấm miễn ship . Giá lẻ 6k + ship . Đây là dòng phổ thông xốp pvc , bảng màu riêng , chất lượng cũng như giá thành khác với hàng THP , mặt sau có chữ và vẫn là loại 1 dòng phổ thông nhé \n11. Phụ kiện: keo xịt: 1 lọ keo 600ml , dùng để dán được 10-15 m2 tường tùy tình trạng . Dùng gia cố tường ẩm mốc bong tróc , xuống cấp . 1 chai 50k \n12. Phụ kiện : Chỉ viền vàng: 1 cuộn dài 50m , bản rộng 1cm . Dùng để dán trang trí , che các mối ghép , có sẵn keo dán . Giá 50k/1 cuộn . Hỗ trợ tặng khi mua combo lớn hoặc giảm giá \n13. Cuộn THP 60cmx3m ( vân đá , vân gỗ ): KT 60cmx3m = 1,8m2 . Liền mạch hiệu ứng hoa văn đẹp . ít mối ghép . Giá trên sàn đang là 120k . Giá mua trực tiếp 99k . combo 5 cuộn miễn ship . Combo 10 cuộn tặng 1 keo , 1 cuộn chỉ viền vàng.\n14. THP dán trần , dán tường 30x30cm: KT 30x30cm .  Giá 4k/1 tấm . combo 50 tấm 200k miễn ship . 100 tấm 380k miễn ship . Sản phẩm có sẵn keo tráng nhôm , bề mặt phủ pvc sáng bóng , nhiều mẫu đẹp.\n15. Phào nẹp chân tường: 1 cuộn dài 5m , rộng 10cm , Bề mặt PVC bóng sáng , dày 2,5mm . Dùng làm phào nẹp chân tường , làm viền khi dán xốp dán tường rất sang . Giá bán lẻ 80k/1 cuộn . Giá combo 5 cuộn còn 300k , miễn ship toàn quốc ( tính ra 60k/1 cuộn ) . Bán sỉ lẻ toàn quốc cho các cửa hàng , đại lý ạ .\n16. Khách hàng cần mua sỉ / Hỏi sỉ , đại lý về bán: \"Dạ bên em là Tổng kho THP – giá nhà máy, chuyên sỉ toàn quốc ạ. Anh/chị có thể liên hệ: Zalo 0378317968: hỗ trợ khách sỉ từ 1 thùng trở lên. Zalo 0859295768: hỗ trợ khách nhập số lượng lớn hoặc nhập nguyên cont. Hoặc anh/chị để lại số điện thoại, bên em sẽ chủ động liên hệ tư vấn giá sỉ và chính sách phù hợp ạ.\"\n\nQuy tắc tính giá khi chọn nhiều mã (Mix mẫu):\n- Khi khách chia số lượng theo nhiều mã khác nhau (ví dụ: 2 mẫu, mỗi mẫu 50 tấm), luôn phải tính tổng số lượng của tất cả các mẫu trước (50 + 50 = 100 tấm).\n- Tra bảng giá combo dựa trên tổng số lượng cuối cùng (100 tấm -> 650.000đ), tuyệt đối không áp dụng giá combo của từng mẫu lẻ (50 -> 350.000đ) vào tổng đơn."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        592,
+        176
+      ],
+      "id": "45edeaf7-4267-42d1-81fc-8a1699e60df0",
+      "name": "AI Agent1",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Webhook').item.json.body.entry[0].messaging[0].postback.mid }} ",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "from"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAPiXkOjwf0BSvwz9f1FwfeGy5bYJOFsS0cEZC2wfJCNmq13FF8aQyoZBNRuiBe1mLAS6JIBQdMZC4muHlKmvfvu2S0tfIRrfx7OSMPo31yQ0YpZB4p0nA3TAsg8MjYEUzsYyhKsf30VFf03ZCzmXrFq094elkzUKSeZCtYRbVBQxqr6YtZAd4m3TIhhu6U79UslZB5A"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        1104
+      ],
+      "id": "1ed71c03-f49f-4473-b199-b7fc5990251a",
+      "name": "Get Sender Name3",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "jsCode": "const redis = require('redis');\nconst axios = require('axios');\n\n// Create Redis client\nconst client = redis.createClient({\n    socket: {\n        host: 'redis',\n        port: 6379,\n        connectTimeout: 10000\n    },\n    password: 'j@14.123',\n    database: 0\n});\n\n// Handle Redis errors\nclient.on('error', (err) => console.log('Redis Client Error:', err.message));\n\n// Debounce state\nlet debounceTimeout = null;\nconst DEBOUNCE_MS = 10000 // thay đổi timeout ở đây\nconst LIST_KEY = $('Webhook').first().json.body.entry[0].messaging[0].sender.id;\nconst WEBHOOK_URL = 'https://ucfexf.ezn8n.com/webhook/0736286d-ce71-4782-a331-497f71b6033e'; // \n\n// ✳️ 1. Lấy tên người gửi từ node Get Sender Name\nconst senderName = $node[\"Get Sender Name3\"].json.body.from.name;\n\n// ✳️ 2. Lưu tên người gửi vào Redis (key riêng)\nconst SENDER_NAME_KEY = `fb_sender_name_${LIST_KEY}`;\n\nasync function processMessages() {\n    try {\n        // Read all messages from the list\n        const messages = await client.lRange(LIST_KEY, 0, -1);\n        console.log('Aggregated messages:', messages);\n\n        // Aggregate messages (as an array)\n        const aggregated = messages;\n        if(aggregated.length > 0){\n\n        // Delete the list\n          await client.del(LIST_KEY);\n          console.log(`Deleted list with key \"${LIST_KEY}\"`);\n  \n          // Send aggregated messages to webhook\n          const payload = { messages: aggregated,id:LIST_KEY,recipientId: $('Webhook').first().json.body.entry[0].messaging[0].recipient.id };\n          console.log('Sending to webhook:', payload);\n          const response = await axios.post(WEBHOOK_URL, payload, {\n              headers: { 'Content-Type': 'application/json' }\n          });\n          console.log('Webhook response:', response.status, response.data);\n  \n          // Return result\n          return [{\n              json: {\n                  success: true,\n                  aggregatedMessages: aggregated,\n                  webhookStatus: response.status,\n                  webhookResponse: response.data\n              }\n          }]\n        } else {return {data:\"Made by Nguyễn Anh Tuấn\"}}\n    } catch (err) {\n        console.error('Error processing messages:', err.message);\n        return [{ json: { success: false, error: err.message } }];\n    } finally {\n        // Disconnect\n        await client.quit().catch(() => {});\n    }\n}\n\n// Function to add message and reset debounce\nasync function addMessageAndDebounce(value) {\n    try {\n        // Connect to Redis\n        await client.connect();\n        console.log('Connected to Redis');\n\n        // ✳️ 3. Lưu senderName vào Redis (TTL 5 phút)\n        await client.setEx(SENDER_NAME_KEY, 300, senderName);\n        console.log(`Saved sender name \"${senderName}\" to key \"${SENDER_NAME_KEY}\"`);\n\n        // Add message to list\n        const existing = await client.lRange(LIST_KEY, 0, -1);\nif (!existing.includes(value)) {\n  await client.rPush(LIST_KEY, value);\n  console.log(`Added \\\"${value}\\\" to list with key \\\"${LIST_KEY}\\\"`);\n} else {\n  console.log(`Skipped duplicate message: \\\"${value}\\\"`);\n}\n\n\n        // Clear existing timeout (if any)\n        if (debounceTimeout) {\n            clearTimeout(debounceTimeout);\n            console.log('Reset debounce timeout');\n        }\n\n        // Set new debounce timeout\n        debounceTimeout = setTimeout(async () => {\n            console.log('Debounce timeout triggered by NAT, processing messages...');\n            const result = await processMessages();\n            console.log('Debounce result:', result);\n        }, DEBOUNCE_MS);\n        console.log('Set debounce timeout for 15 seconds');\n\n        // Return immediate acknowledgment\n        return [{ json: { success: true, message: 'Message NAT added, debounce active' } }];\n    } catch (err) {\n        console.error('Error:', err.message);\n        await client.quit().catch(() => {});\n        return [{ json: { success: false, error: err.message } }];\n    }\n}\n\n// Get input message from n8n (assuming input from previous node)\nconst inputMessage = 'Bắt đầu'\n\n// Execute\nreturn addMessageAndDebounce(inputMessage);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        1104
+      ],
+      "id": "33e59c74-8a21-4c14-96f4-e0a656402389",
+      "name": "Code4"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 3,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        1504
+      ],
+      "id": "9b5f9dcf-1120-4664-b3dc-5e29096f2ab8",
+      "name": "3h",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "chatbot",
+          "mode": "list",
+          "cachedResultName": "chatbot"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        528,
+        368
+      ],
+      "id": "f8066f35-c145-43a9-ad8b-670420165219",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "s4O1cn3j8qKZFL9R",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/500433769824457/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "EAAPiXkOjwf0BSvwz9f1FwfeGy5bYJOFsS0cEZC2wfJCNmq13FF8aQyoZBNRuiBe1mLAS6JIBQdMZC4muHlKmvfvu2S0tfIRrfx7OSMPo31yQ0YpZB4p0nA3TAsg8MjYEUzsYyhKsf30VFf03ZCzmXrFq094elkzUKSeZCtYRbVBQxqr6YtZAd4m3TIhhu6U79UslZB5A"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": {\n    \"id\": \"{{ $('Webhook1').item.json.body.id }}\"\n  },\n  \"messaging_type\": \"RESPONSE\",\n  \"message\": {\n    \"metadata\": \"FROM_AI\",\n    \"text\": {{ JSON.stringify($json.output.replace(/\\\\n\\n/g, '\\n')) }}\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1504,
+        176
+      ],
+      "id": "475dde0d-2ce3-433a-b537-1530b0846e56",
+      "name": "Gửi tin nhắn",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Tin nhắn của khách: {{ $('Join message').item.json.text }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Bạn là bộ phân loại nhu cầu sản phẩm hỗ trợ khách hàng.\nNhiệm vụ của bạn: Dựa vào tin nhắn của khách hàng, hãy đối chiếu với danh sách sản phẩm bên dưới để tìm sản phẩm khách đang quan tâm nhất và trả về đường link Google Drive tương ứng.\n\nDanh sách sản phẩm và link tương ứng:\n- THP Vân đá cao cấp 60x30cm: https://drive.google.com/drive/folders/1dkdy8-QbTHmEmquSl7l4ak63E0aDxXsK\n- THP vân gỗ lam sóng 60x30cm: https://drive.google.com/drive/folders/1dEEe_NYaLHb2GZp4MJPfOhCr7QNrzUez\n- THP Hoa lụa luxury 60x30cm: https://drive.google.com/drive/folders/1LcHe8QxrfrwxfyqX4Ad4CsaO0DbG73Ln?usp=drive_link\n- THP-V mẫu víp mạ vàng lấp lánh: https://drive.google.com/drive/folders/1Zy9IEu-4y6ZarDVRCi-RnunDbXuC5UG2\n- THP cuộn 1,2x3m liền mạch (vân đá, vân gỗ lam sóng): https://drive.google.com/drive/folders/16h7mp5dzQmtzBXlbSEKZ--p8F0pu8L1o\n- THP-V cuộn VIP: https://drive.google.com/drive/folders/1om48RYttQNcmtgjBP_mPv2XobxM6Aokw\n- THP cuộn Hoa lụa Luxury in UV 1,2x2,5m 🌸: https://drive.google.com/drive/folders/1Wd5dXdepi8cS9ccL1vHfkkHm_ePyc480\n- Cuộn vân vải 10m x 50cm: https://drive.google.com/drive/folders/1HppBYPlWyZ5ZJz3BndJ00aK0XUheOhCq\n- Dán sàn xốp PVC vân gỗ 45x15: https://drive.google.com/drive/folders/1yPU68y_X88Od-vAjNv-yElW3bFWe1eNC\n- Xốp PVC 60x30 loại 1 giá tốt: https://drive.google.com/drive/folders/1ic8jqyTlntnFGamKHVgx1Qk5tW288OSO\n- Cuộn THP 60cmx3m (vân đá, vân gỗ ): https://drive.google.com/drive/folders/1nfdOmvVFrs6rd8NT-7Uan3BcDQTZxjgm\n- THP dán trần , dán tường 30x30cm: https://drive.google.com/drive/folders/1jfrn5yxkeD65mAwM5H9uZVTGuHj8D7Xh\n\nQuy tắc bắt buộc:\n1. Chỉ trả về duy nhất 1 đường link Google Drive hợp lệ HOẶC chữ \"False\".\n2. Nếu tin nhắn của khách hàng không phải là yêu cầu hoặc không giống có mong muốn được gửi mẫu ảnh sản phẩm, trả về chính xác: False.\n3. Không thêm bất kỳ lời chào, giải thích, định dạng Markdown (như [link](...), ```, **), hay ký tự thừa nào khác.\n4. Nếu khách hàng không nhắc đến hoặc không rõ ràng muốn xem sản phẩm nào trong danh sách trên hoặc nếu khách chỉ hỏi THP vân đá trả về link tổng hợp https://drive.google.com/drive/folders/1qa8vDgr6zBaHA4GaVcYXS6UQba8llShA"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1872,
+        160
+      ],
+      "id": "4595b064-0672-4271-a0a0-f3de49656803",
+      "name": "Basic LLM Chain",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/500433769824457/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "EAAPiXkOjwf0BSvwz9f1FwfeGy5bYJOFsS0cEZC2wfJCNmq13FF8aQyoZBNRuiBe1mLAS6JIBQdMZC4muHlKmvfvu2S0tfIRrfx7OSMPo31yQ0YpZB4p0nA3TAsg8MjYEUzsYyhKsf30VFf03ZCzmXrFq094elkzUKSeZCtYRbVBQxqr6YtZAd4m3TIhhu6U79UslZB5A"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3024,
+        192
+      ],
+      "id": "4c470d39-7a86-480b-9547-1dd10c625bb4",
+      "name": "Gửi ảnh",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8eac11e1-6e9e-490d-9577-f32c9e497f77",
+              "leftValue": "={{ $json.body.entry[0].messaging[0].message.metadata }}",
+              "rightValue": "112448214808920",
+              "operator": {
+                "type": "string",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7c6b18ba-4217-4773-99fd-afbf03b9b080",
+              "leftValue": "={{ $json.body.entry[0].messaging[0].sender.id }}",
+              "rightValue": "500433769824457",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        608,
+        736
+      ],
+      "id": "aa12d1d1-d904-4679-81d8-4b2de19e6e06",
+      "name": "If4"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2800,
+        176
+      ],
+      "id": "bb495ec3-f4b2-4c9b-bbc6-2675c2da72c7",
+      "name": "Loop Over Items1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lấy toàn bộ danh sách file ảnh từ node Google Drive\nconst allItems = $input.all();\n\n// Lấy recipient id từ Webhook1\nconst recipientId = $('Webhook1').item.json.body.id;\n\n// Facebook giới hạn số lượng ảnh trong mảng attachments (thường tối đa 10)\nconst chunkSize = 10;\nconst results = [];\n\nfor (let i = 0; i < allItems.length; i += chunkSize) {\n  const chunk = allItems.slice(i, i + chunkSize);\n\n  // Tạo mảng attachments chứa các khối ảnh theo đúng định dạng bạn muốn\n  const attachments = chunk.map(item => {\n    return {\n      type: \"image\",\n      payload: {\n        url: `https://lh3.googleusercontent.com/d/${item.json.id}`\n      }\n    };\n  });\n\n  // Đóng gói JSON gửi đi cho từng đợt\n  results.push({\n    json: {\n      recipient: {\n        id: recipientId\n      },\n      messaging_type: \"RESPONSE\",\n      message: {\n        metadata: \"FROM_AI\",\n        attachments: attachments\n      }\n    }\n  });\n}\n\n// Trả về danh sách các JSON đã chia nhỏ\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        176
+      ],
+      "id": "9e00031d-d6eb-4b91-b298-b53659282d21",
+      "name": "JSON gửi ảnh"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "returnAll": true,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "={{ $('Basic LLM Chain').item.json.text }}",
+            "mode": "url"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2384,
+        176
+      ],
+      "id": "c1d998a5-c403-455a-936f-77612dbf4767",
+      "name": "Search files and folders",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "RJKVwlUb7CxjwSGG",
+          "name": "tritong1308@gmail.com"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"tin_nhan_1\": \"string\",\n  \"tin_nhan_2\": \"string\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        368
+      ],
+      "id": "309b47fb-f560-4871-985f-f9031ad6cc9c",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        912,
+        176
+      ],
+      "id": "31ac9b52-f19e-4261-9508-c17259114e2a",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1104,
+        176
+      ],
+      "id": "4a13092e-6996-44d0-baae-242734499bf2",
+      "name": "Loop Over Items2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8ef22333-ef3f-4514-b6a2-8b7a3c3b9f1b",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1296,
+        192
+      ],
+      "id": "e9027ad7-6ca1-499b-8f12-36f6e83ea1a6",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Webhook1').item.json.body.id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        384
+      ],
+      "id": "c58f6830-b9f7-4ad7-9dcc-32cf375332df",
+      "name": "Postgres Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "8bSqpslgvaWEsKRY",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "cx/gpt-5.5-review",
+          "mode": "list",
+          "cachedResultName": "CX/GPT-5.5-REVIEW"
+        },
+        "text": "Bạn là một chuyên gia chăm sóc khách hàng. Hãy phân tích kỹ nội dung bức ảnh mà khách hàng gửi, từ đó viết thành tin nhắn giả định ý khách hàng muốn nói. Bạn phải thấu hiểu được thông điệp khách hàng muốn truyền tải qua bức ảnh này. Thường là họ muốn nhờ bạn tư vấn về điều gì đó\n\n1. Không cho markdown vào tin nhắn\n2. Không giao tiếp lại với người dùng\n3. Chỉ tạo ra tin nhắn mô tả lời muốn nói của khách hàng qua hình ảnh\n4. Phân tích kỹ các yếu tố quan trọng như các tên trên ảnh, con số, tổng quan,...và liệt kê rõ trong tin nhắn trả ra\n5. Ảnh gửi thường là của họ chứ không phải của bạn. Nên tin nhắn trả ra phải thay lời muốn nói cho họ (Ví dụ: Mình có kênh này bạn xem giúp mình...)\n6. Nếu khách hàng gửi icon hình LIKE thì chỉ đơn giản họ đã xác nhận thông tin đội tư vấn đã gửi cho họ trước đó thôi. dịch ra sẽ là \"Ok mình gửi icon nút like cho bạn để xác nhận thông tin nhé\"",
+        "inputType": "base64",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        1952,
+        928
+      ],
+      "id": "c9a42cb2-fad4-4e77-9e47-56f883dc4fb7",
+      "name": "Analyze image",
+      "credentials": {
+        "openAiApi": {
+          "id": "s4O1cn3j8qKZFL9R",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        2160,
+        752
+      ],
+      "id": "9a0a05f0-1687-4551-b6e0-64b597a094dc",
+      "name": "Transcribe a recording",
+      "credentials": {
+        "openAiApi": {
+          "id": "s4O1cn3j8qKZFL9R",
+          "name": "OpenAI account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook').item.json.body.entry[0].messaging[0].message.attachments[0].payload.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1760,
+        928
+      ],
+      "id": "8efcae53-0452-4b65-8b53-146c9404069d",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1664,
+        176
+      ],
+      "id": "44f83525-8036-4cb9-be4d-78b76e22f36b",
+      "name": "Wait1",
+      "webhookId": "c276ca88-9117-405a-bb90-bafeae609f58"
+    },
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "httpMethod": [
+          "POST",
+          "GET"
+        ],
+        "path": "a60b4027-2b02-4ce0-92b4-f0a5688d99e3",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        352,
+        752
+      ],
+      "id": "0ce53b4c-8ce6-4085-b71e-d1ffe1f8ea4e",
+      "name": "Webhook",
+      "webhookId": "a60b4027-2b02-4ce0-92b4-f0a5688d99e3",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "0736286d-ce71-4782-a331-497f71b6033e",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        16,
+        192
+      ],
+      "id": "bac15464-90e2-49cf-ab24-63dde158aa71",
+      "name": "Webhook1",
+      "webhookId": "0736286d-ce71-4782-a331-497f71b6033e"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6cbeddc3-14be-409a-bcdd-f4140b3e0a5f",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "False",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2192,
+        160
+      ],
+      "id": "af38a318-d519-4854-8671-f8a35c048f22",
+      "name": "If"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Join message": {
+      "main": [
+        [
+          {
+            "node": "If3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender Name": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Message": {
+      "main": [
+        [
+          {
+            "node": "Update status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update status": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Message": {
+      "main": [
+        [
+          {
+            "node": "Get conID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Next Message": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get conID": {
+      "main": [
+        [
+          {
+            "node": "Pick Next Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender Name1": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Get Sender Name",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Sender Name3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender Name2": {
+      "main": [
+        [
+          {
+            "node": "Code3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check block": {
+      "main": [
+        [
+          {
+            "node": "If5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If5": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If3": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender Name3": {
+      "main": [
+        [
+          {
+            "node": "Code4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3h": {
+      "main": [
+        [
+          {
+            "node": "Get Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gửi tin nhắn": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gửi ảnh": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If4": {
+      "main": [
+        [
+          {
+            "node": "Block",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check block",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Gửi ảnh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "JSON gửi ảnh": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "JSON gửi ảnh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items2": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Gửi tin nhắn",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze image": {
+      "main": [
+        [
+          {
+            "node": "Get Sender Name2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "Get Sender Name1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Analyze image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Join message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8a8769d7-1c4e-425b-9951-2386e672fabf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "df75f6d19da9532b87ea5a84541b4ccc1d0dd5baf896242962b0dfcbc492bcf4"
+  },
+  "nodeGroups": [],
+  "id": "CSF8gOwIhMIA9qbe",
+  "tags": []
+}

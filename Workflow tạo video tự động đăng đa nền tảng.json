@@ -1,0 +1,2592 @@
+{
+  "name": "Tạo video tự động",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Generate Video & Post",
+        "height": 1424,
+        "width": 3780,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -512,
+        128
+      ],
+      "typeVersion": 1,
+      "id": "f1d19f80-00e6-4c41-9e8e-4a08519e89be",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 5,
+              "triggerAtMinute": 45
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -448,
+        224
+      ],
+      "id": "c30aaf4f-932a-4da1-9831-1ff0a7e12adf",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "bucketName": "faceless",
+        "returnAll": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.s3",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -96
+      ],
+      "id": "45501650-2db9-4038-af52-90121908b28f",
+      "name": "Get many files1",
+      "credentials": {
+        "s3": {
+          "id": "cdRA7xhirbH26DTA",
+          "name": "S3 account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "bucketName": "faceless",
+        "fileKey": "={{ $json.Key }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.s3",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -80
+      ],
+      "id": "23c72844-a9d0-4a3a-9ab8-813092cf1d76",
+      "name": "Delete a file",
+      "credentials": {
+        "s3": {
+          "id": "cdRA7xhirbH26DTA",
+          "name": "S3 account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -32,
+        -96
+      ],
+      "id": "b02befc2-cde5-4e57-9aed-81cd0acdf7e1",
+      "name": "Loop Over Items2"
+    },
+    {
+      "parameters": {
+        "content": "## Clean Bucket\n",
+        "height": 320,
+        "width": 944
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -512,
+        -192
+      ],
+      "typeVersion": 1,
+      "id": "a32b8809-4131-40b8-a519-483962eab34b",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -480,
+        -96
+      ],
+      "id": "1def1622-9909-47fc-8122-7db1cf79dd27",
+      "name": "Dọn rác Bucket"
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        240
+      ],
+      "id": "46a37f2f-09c9-46ef-ada6-bf00c6a2c22b",
+      "name": "Wait",
+      "webhookId": "23f6e67f-52e2-4d39-a176-a87c19e097fd"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.snapgen.ai/uapi/v1/history/{{ $json.uuid }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "geminiai-f78f5cb41f5f8daf22ba64b2ca8fcef0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1616,
+        240
+      ],
+      "id": "f72cdefb-2d47-45c6-891b-c5e3b48faa5e",
+      "name": "Get status1",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.generated_image[0].status }}",
+                    "rightValue": "1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "03b36cd1-012c-42b2-83e9-9dcb9180133a"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Processing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "69b0eccd-208d-4e8e-b0e0-594624524f19",
+                    "leftValue": "={{ $json.generated_image[0].status }}",
+                    "rightValue": "2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "ce4dba9b-509a-41c8-9360-f798c33ab7f8",
+                    "leftValue": "={{ $json.generated_image[0].status }}",
+                    "rightValue": "3",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Fail"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1776,
+        224
+      ],
+      "id": "55c97fbc-5644-4b59-8319-27cbc9d601d8",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Get status1').item.json.generated_image[0].image_url }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1984,
+        240
+      ],
+      "id": "ca1913d5-ece9-4f83-86ff-c5d0df66d6d6",
+      "name": "download1",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1040,
+        224
+      ],
+      "id": "cf66fa7b-2cde-40f9-bb79-dacf69a2b9af",
+      "name": "Loop Over Items1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// =================================================================\n// TRÍCH XUẤT VÀ TỰ ĐỘNG CHUẨN HÓA DỮ LIỆU ĐA NỀN TẢNG TỪ GEMINI\n// =================================================================\n\n// 1. Lấy chuỗi JSON thô từ node \"Viết kịch bản video\" hoặc input trực tiếp\nlet rawText = \"\";\n\ntry {\n    rawText = $('Viết kịch bản video').first()?.json?.candidates?.[0]?.content?.parts?.[0]?.text;\n} catch (e) {\n    try {\n        // Fallback nếu node tên khác hoặc lấy trực tiếp từ input liền trước\n        rawText = $input.first()?.json?.candidates?.[0]?.content?.parts?.[0]?.text;\n    } catch (err) {\n        rawText = null;\n    }\n}\n\nif (!rawText) {\n    throw new Error(\"Không thể lấy được dữ liệu text thô từ node Viết kịch bản video.\");\n}\n\n// 2. Làm sạch ký tự Markdown (loại bỏ ```json ... ``` nếu Gemini tự thêm vào)\nlet cleanText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();\n\n// 3. Giải mã chuỗi JSON\nlet parsedData = {};\ntry {\n    parsedData = JSON.parse(cleanText);\n} catch (error) {\n    throw new Error(\"Lỗi parse JSON từ kết quả Gemini: \" + error.message);\n}\n\n// 4. Hàm chuẩn hóa: biến mọi ký tự \\n dạng chữ thô thành dấu xuống dòng thực tế\nfunction fixNewlines(str) {\n    if (!str) return \"\";\n    return str\n        .split(String.fromCharCode(92) + 'n').join('\\n')\n        .replace(/\\r/g, '')\n        .trim();\n}\n\n// 5. Trích xuất và chuẩn hóa tất cả các trường dữ liệu\nlet scenes = parsedData.scenes || [];\nlet tiktokCaption = fixNewlines(parsedData.tiktok_caption);\nlet facebookCaption = fixNewlines(parsedData.facebook_caption);\nlet linkedinCaption = fixNewlines(parsedData.linkedin_caption);\nlet youtubeTitle = (parsedData.youtube_title || \"\").trim();\nlet youtubeCaption = fixNewlines(parsedData.youtube_caption);\nlet hashtags = fixNewlines(parsedData.hashtags);\nlet thumbnailPrompt = (parsedData.thumbnail_prompt || \"\").trim();\n\nif (!Array.isArray(scenes) || scenes.length === 0) {\n    throw new Error(\"Không tìm thấy mảng 'scenes' hợp lệ trong kết quả JSON.\");\n}\n\n// 6. Đính kèm metadata dùng chung (Captions, Hashtags, Thumbnail) vào từng Scene\nlet finalItems = scenes.map(scene => {\n    return {\n        scene_number: scene.scene_number,\n        image_generation_prompt: scene.image_generation_prompt,\n        veo3_prompt: scene.veo3_prompt,\n        dialogue: scene.dialogue,\n        // Metadata mạng xã hội & media dùng chung\n        tiktok_caption: tiktokCaption,\n        facebook_caption: facebookCaption,\n        linkedin_caption: linkedinCaption,\n        youtube_title: youtubeTitle,\n        youtube_caption: youtubeCaption,\n        hashtags: hashtags,\n        thumbnail_prompt: thumbnailPrompt\n    };\n});\n\n// 7. Trả về mảng để n8n phân tách thành từng Item riêng biệt\nreturn finalItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        224
+      ],
+      "id": "7b639da4-2bf0-4227-8ece-bc79dae7db27",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "bucketName": "faceless",
+        "fileName": "={{ $('Generate UUID1').item.json.UUID }}.mp4",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.s3",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        592
+      ],
+      "id": "1ec491c5-6fe0-439d-9d1f-bec383dcaae4",
+      "name": "Upload Audio S1",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "s3": {
+          "id": "cdRA7xhirbH26DTA",
+          "name": "S3 account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "action": "generate",
+        "dataPropertyName": "UUID"
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        -448,
+        576
+      ],
+      "id": "4598185b-237e-4570-9c45-3ac59426894a",
+      "name": "Generate UUID1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===============================\n// TẠO BODY NCA TOOLKIT (ĐỘNG + GIỮ AUDIO)\n// ===============================\n\nconst uuidItems = $items(\"Generate UUID1\");\nconst numItems = uuidItems.length;\n\nif (numItems === 0) {\n  throw new Error(\"Không có UUID nào từ node Generate UUID1\");\n}\n\n// ===== INPUTS cho NCA =====\nconst inputs = [];\n\nfor (let i = 0; i < numItems; i++) {\n  const uuid = uuidItems[i].json.UUID;\n  if (!uuid) {\n    throw new Error(`Thiếu UUID ở item ${i}`);\n  }\n\n  inputs.push({\n    file_url: `http://minio:9000/faceless/${uuid}.mp4`\n  });\n}\n\n// ===== FILTERS =====\nconst filters = [];\n\n// 1️⃣ Tạo filter SCALE + tách audio cho từng video\nfor (let i = 0; i < numItems; i++) {\n  filters.push({\n    filter:\n      `[${i}:v]scale=1080:1920:force_original_aspect_ratio=decrease,` +\n      `pad=1080:1920:(ow-iw)/2:(oh-ih)/2,` +\n      `fps=30,setsar=1[v${i}];` +\n      `[${i}:a]aresample=44100[a${i}]`\n  });\n}\n\n// 2️⃣ Tạo chuỗi concat đúng chuẩn (VIDEO–AUDIO xen kẽ)\nconst concatPairs = Array.from(\n  { length: numItems },\n  (_, i) => `[v${i}][a${i}]`\n).join(\"\");\n\n// 3️⃣ Filter concat cuối (giống bản chạy chuẩn của bạn)\nfilters.push({\n  filter: `${concatPairs}concat=n=${numItems}:v=1:a=1[outv][outa]`\n});\n\n// ===== OUTPUT =====\nreturn [\n  {\n    json: {\n      id: \"final-video\",\n      inputs,\n      filters,\n      outputs: [\n        {\n          options: [\n            { option: \"-map\", argument: \"[outv]\" },\n            { option: \"-map\", argument: \"[outa]\" },\n            { option: \"-c:v\", argument: \"libx264\" },\n            { option: \"-c:a\", argument: \"aac\" },\n            { option: \"-crf\", argument: \"28\" },\n            { option: \"-preset\", argument: \"ultrafast\" }\n          ]\n        }\n      ],\n      metadata: {\n        duration: true,\n        filesize: true\n      }\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        560
+      ],
+      "id": "7ba2c03f-b6cf-4269-8579-03b30a96883d",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://nca-toolkit:8080/v1/ffmpeg/compose",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "thekey"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        416,
+        560
+      ],
+      "id": "5605b3db-0b4f-4dfb-acc6-4665fc4e5fb3",
+      "name": "Ghép video hoàn chỉnh",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        256,
+        560
+      ],
+      "id": "bf88e6a7-b117-46d2-89a8-aaa549d2a248",
+      "name": "Wait2",
+      "webhookId": "5709932e-ed34-49e7-be20-677d17f198e2"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Ghép video hoàn chỉnh').item.json.response[0].file_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        976,
+        560
+      ],
+      "id": "24f03424-8f63-4633-b1eb-24f5cb064c75",
+      "name": "download file",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lấy binary gốc\nconst bin = $binary.data;\n\n// Nếu chưa có binary thì trả lỗi rõ ràng\nif (!bin) {\n  throw new Error(\"Không tìm thấy binary 'data' từ node trước!\");\n}\n\n// Tạo bản sao để sửa mimetype\nconst newBinary = {\n  ...bin,\n  mimeType: \"video/mp4\"\n};\n\n// Ghi đè lại đúng key \"data\"\nitems[0].binary = {\n  data: newBinary\n};\n\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        560
+      ],
+      "id": "a365ba90-fb2f-47b0-857f-e893521f10ca",
+      "name": "Change mimetype"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================\n// GEMINI SRT PARSER & STABILIZER v3 (FOR DYNAMIC SCENES)\n// Optimized for Independent Scene Video Layouts\n// Strictly preserves real timestamps from Analyze Node\n// ==========================================\n\nconst raw = $('If').first().json.rawSrt;\n\nif (!raw) {\n  throw new Error(\"Không tìm thấy transcript\");\n}\n\nlet srt = raw\n  .replace(/\\r\\n/g, \"\\n\")\n  .replace(/\\r/g, \"\\n\")\n  .replace(/\\n{3,}/g, \"\\n\\n\")\n  .trim();\n\nfunction parseTimeFlexible(t) {\n  // Sửa lỗi định dạng thiếu giờ phổ biến (ví dụ: 01:08:800 hoặc 01:08,800)\n  t = t.replace(/\\./g, \",\"); // Đảm bảo dùng dấu phẩy cho mili giây\n  t = t.replace(/^(\\d{2}):(\\d{2}):(\\d{3})$/, \"00:$1:$2,$3\");\n\n  let m = t.match(/^(\\d{2}):(\\d{2}):(\\d{2}),(\\d{3})$/);\n  if (m) {\n    return (\n      parseInt(m[1]) * 3600 +\n      parseInt(m[2]) * 60 +\n      parseInt(m[3]) +\n      parseInt(m[4]) / 1000\n    );\n  }\n\n  m = t.match(/^(\\d{2}):(\\d{2}),(\\d{3})$/);\n  if (m) {\n    return (\n      parseInt(m[1]) * 60 +\n      parseInt(m[2]) +\n      parseInt(m[3]) / 1000\n    );\n  }\n\n  return null;\n}\n\nfunction formatTime(sec) {\n  if (sec < 0) sec = 0;\n\n  const h = Math.floor(sec / 3600);\n  const m = Math.floor((sec % 3600) / 60);\n  const s = Math.floor(sec % 60);\n  const ms = Math.round((sec % 1) * 1000);\n\n  return `${String(h).padStart(2,\"0\")}:${String(m).padStart(2,\"0\")}:${String(s).padStart(2,\"0\")},${String(ms).padStart(3,\"0\")}`;\n}\n\nconst blocks = srt.split(/\\n\\n+/);\n\nlet fixed = [];\nlet lastEnd = 0;\nlet fixes = 0;\n\nfor (let block of blocks) {\n  let lines = block.trim().split(\"\\n\");\n  let timeIndex = lines.findIndex(l => l.includes(\"-->\"));\n  if (timeIndex === -1) continue;\n\n  let timeLine = lines[timeIndex];\n  let text = lines.slice(timeIndex+1).join(\"\\n\").trim(); // Giữ cấu trúc xuống dòng nếu có sub nhiều dòng\n\n  let [startStr, endStr] = timeLine.split(\"-->\").map(s => s.trim());\n\n  let start = parseTimeFlexible(startStr);\n  let end = parseTimeFlexible(endStr);\n\n  if (start === null || end === null) {\n    continue;\n  }\n\n  let duration = end - start;\n\n  // 1. Sửa lỗi thời gian ngược (nếu kết thúc trước khi bắt đầu)\n  if (end <= start) {\n    end = start + 1.5;\n    duration = 1.5;\n    fixes++;\n  }\n\n  // 2. Sửa lỗi đè chập (Overlap) nhẹ\n  // Chỉ can thiệp nếu câu sau có mốc bắt đầu nhỏ hơn mốc kết thúc của câu trước\n  if (start < lastEnd) {\n    start = lastEnd + 0.05; // Cách ra một khoảng nghỉ nhỏ 50ms\n    end = start + duration;\n    fixes++;\n  }\n\n  // Lưu lại điểm kết thúc của cảnh này làm mốc đối chiếu cho cảnh sau\n  lastEnd = end;\n\n  fixed.push(\n`${fixed.length+1}\n${formatTime(start)} --> ${formatTime(end)}\n${text}`\n  );\n}\n\nconst finalSrt = fixed.join(\"\\n\\n\");\n\nreturn [{\n  json: {\n    blocks: fixed.length,\n    fixes_applied: fixes,\n    stabilized: true\n  },\n  binary: {\n    subtitles: {\n      data: Buffer.from(finalSrt, \"utf8\").toString(\"base64\"),\n      fileName: \"subtitles.srt\",\n      mimeType: \"application/x-subrip\"\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        880
+      ],
+      "id": "1170d85f-86f7-4ab5-a12d-7adee16413bb",
+      "name": "Create SRT file"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://nca-toolkit:8080/v1/video/caption",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "thekey"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"video_url\": \"{{ $('Ghép video hoàn chỉnh').item.json.response[0].file_url }}\",\n  \"captions\": \"http://minio:9000/faceless/{{ $('Generate UUID').item.json.UUID }}.srt\",\n  \"settings\": {\n    \"line_color\": \"#FFFF00\",\n    \"outline_color\": \"#444444\",\n    \"position\": \"middle_center\",\n    \"font_family\": \"Arial\",\n    \"bold\": true,\n    \"font_size\": 60,\n    \"max_words_per_line\": 7\n  }\n}\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        880
+      ],
+      "id": "5a3a022f-8d11-43ed-b824-d1b5ef759b76",
+      "name": "Phụ đề",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "bucketName": "faceless",
+        "fileName": "={{ $('Generate UUID').item.json.UUID }}.srt",
+        "binaryPropertyName": "subtitles",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.s3",
+      "typeVersion": 1,
+      "position": [
+        -128,
+        880
+      ],
+      "id": "6fe6aff4-b271-4edf-9978-7a9c04e27c84",
+      "name": "Upload Audio S",
+      "credentials": {
+        "s3": {
+          "id": "cdRA7xhirbH26DTA",
+          "name": "S3 account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "action": "generate",
+        "dataPropertyName": "UUID"
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        880
+      ],
+      "id": "f9bc55b9-8303-4c70-82e8-fac9fe880920",
+      "name": "Generate UUID"
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        32,
+        880
+      ],
+      "id": "b3c8daf6-9285-4540-9219-731204517fd3",
+      "name": "Wait4",
+      "webhookId": "91a15268-24cd-4084-be2c-b596fe505ae3"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -256,
+        576
+      ],
+      "id": "82648082-ad52-420a-8698-aa119cc3d74e",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "28bf1f42-65e8-4e9c-aa0d-78beb0243fcd",
+              "leftValue": "={{ $json.retry }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1936,
+        544
+      ],
+      "id": "409b049e-01be-45d5-8db9-7c161752bae1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "// =======================================\n// GEMINI SUBTITLE VALIDATE + AUTO RETRY\n// (NO SET, NO MERGE, KEEP BINARY)\n// =======================================\n\n// ===== CONFIG =====\nconst MAX_RETRY = 3;\nconst TOLERANCE = 0.6;\n\n// ===== LẤY SRT =====\nconst raw = $input.first().json.candidates[0].content.parts[0].text;\nif (!raw || typeof raw !== 'string') {\n  throw new Error(\"Không lấy được SRT từ Gemini\");\n}\n\n// ===== RETRY COUNT =====\nlet retryCount = Number($json.retryCount || 0);\n\n// ===== LẤY VIDEO DURATION (CHUẨN THEO WORKFLOW CỦA BẠN) =====\nlet videoDuration = Number(\n  $('Ghép video hoàn chỉnh').item.json.response[0].duration\n);\n\nif (!videoDuration) {\n  throw new Error(\"Không lấy được duration video từ node download file\");\n}\n\n// ===== PARSE TIME =====\nfunction toSec(t) {\n  const m = t.match(/^(\\d{2}):(\\d{2}):(\\d{2}),(\\d{3})$/);\n  if (!m) return null;\n  return (\n    Number(m[1]) * 3600 +\n    Number(m[2]) * 60 +\n    Number(m[3]) +\n    Number(m[4]) / 1000\n  );\n}\n\n// ===== TÌM END TIME CUỐI =====\nlet subtitleEnd = 0;\n\nconst lines = raw\n  .replace(/\\r\\n/g, '\\n')\n  .replace(/\\r/g, '\\n')\n  .split('\\n');\n\nfor (const line of lines) {\n  if (line.includes('-->')) {\n    const parts = line.split('-->');\n    if (parts.length === 2) {\n      const end = toSec(parts[1].trim());\n      if (end !== null && end > subtitleEnd) {\n        subtitleEnd = end;\n      }\n    }\n  }\n}\n\nif (!subtitleEnd) {\n  throw new Error(\"Không parse được subtitle time\");\n}\n\n// ===== DEBUG =====\nconst diff = subtitleEnd - videoDuration;\n\nconsole.log({\n  videoDuration,\n  subtitleEnd,\n  diff,\n  retryCount\n});\n\n// ===== RULE CHECK =====\nconst isOver = subtitleEnd > (videoDuration + TOLERANCE);\nconst isTooShort = subtitleEnd < (videoDuration - 4);\n\nconst isValid = !isOver && !isTooShort;\n\n// =======================================\n// FAIL → RETRY\n// =======================================\nif (!isValid) {\n\n  retryCount++;\n\n  if (retryCount > MAX_RETRY) {\n    throw new Error(\n      `Subtitle lệch sau ${MAX_RETRY} lần retry.\\n` +\n      `Video=${videoDuration}s | Sub=${subtitleEnd}s | Diff=${diff}s`\n    );\n  }\n\n  return [{\n    json: {\n      ...$json,\n      retryCount,\n      retry: true\n    },\n    binary: $binary   // 🔥 GIỮ BINARY (QUAN TRỌNG NHẤT)\n  }];\n}\n\n// =======================================\n// SUCCESS → NEXT\n// =======================================\nreturn [{\n  json: {\n    ...$json,\n    retryCount,\n    retry: false,\n    rawSrt: raw,\n    videoDuration,\n    subtitleEnd,\n    diff\n  },\n  binary: $binary   // 🔥 GIỮ BINARY\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        560
+      ],
+      "id": "cb502307-97df-421f-af29-432d83d8bc92",
+      "name": "Check sub",
+      "retryOnFail": true,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://aiplatform.googleapis.com/v1/projects/hptvntran/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('get token TTS1').item.json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"inlineData\": {\n            \"mimeType\": \"video/mp4\",\n            \"data\": \"{{ $json.data }}\"\n          }\n        },\n        {\n          \"text\": \"Translate and subtitle the spoken Vietnamese dialogue in this video into accurate, natural English SRT subtitles.\\n\\nCRITICAL TIMING RULES:\\n\\n• Each subtitle MUST start exactly when the speech starts.\\n• Each subtitle MUST end exactly when the speech ends.\\n• DO NOT estimate or invent timing.\\n• DO NOT extend or shorten timing artificially.\\n• DO NOT overlap timestamps.\\n• DO NOT exceed the actual video duration.\\n\\nACOUSTIC ONSET ALIGNMENT RULES (MANDATORY):\\n\\n• Subtitle start time MUST align with the FIRST audible sound of the spoken phrase, not after it.\\n• NEVER delay the start time to wait for full word clarity.\\n• The timestamp must anchor to the initial consonant or vocal onset of the speech waveform.\\n• Do NOT shift the subtitle start forward for readability.\\n• Prioritize acoustic waveform alignment over semantic grouping.\\n• If uncertain, bias the subtitle start slightly EARLIER rather than later.\\n• Subtitle end time MUST align with the final audible phonetic sound, not trailing silence.\\n• NEVER extend subtitle end time into silence.\\n\\nSTRICT TIMELINE ANCHOR RULES (MANDATORY):\\n\\n• The video timeline starts at exactly 00:00:00,000.\\n• ALL timestamps MUST be absolute positions on the video timeline.\\n• NEVER omit hours or minutes.\\n• ALWAYS output timestamps in full HH:MM:SS,mmm format.\\n• NEVER output timestamps in MM:SS,mmm format.\\n• NEVER output timestamps in SS,mmm format.\\n• The hour component MUST always be present, even if it is 00.\\n• Example of valid timestamp: 00:00:14,200\\n• Example of INVALID timestamp: 00:14,200\\n\\nTEMPORAL CONSISTENCY RULES:\\n\\n• Each subtitle start time MUST be greater than or equal to the previous subtitle end time.\\n• Subtitle times MUST strictly follow the real chronological order of speech.\\n• NEVER create timestamps that jump forward beyond the real speech moment.\\n• NEVER create timestamps that extend beyond the video timeline.\\n\\nMICRO-TIMING PRECISION RULES:\\n\\n• Millisecond precision is mandatory.\\n• Do NOT round timestamps to 500ms or whole seconds.\\n• Avoid symmetrical durations unless acoustically accurate.\\n• Each subtitle duration must reflect real speech rhythm.\\n• Detect micro-pauses and split accordingly.\\n\\nSUBTITLE SEGMENTATION RULES (CRITICAL):\\n\\n• Each subtitle MUST represent a SHORT natural speech unit.\\n• DO NOT combine multiple sentences into one subtitle.\\n• DO NOT combine multiple speech phrases into one subtitle.\\n• Maximum duration per subtitle MUST NOT exceed 2.5 seconds.\\n• Preferred duration per subtitle is between 0.8 and 2.2 seconds.\\n• If speech continues longer, you MUST split it into multiple consecutive subtitles.\\n• Split subtitles at natural pauses, commas, or speech rhythm.\\n• NEVER create long subtitle blocks covering extended speech.\\n\\nSTRICT FORMAT GUARDS:\\n• For this short video, the hour MUST be 00 in every timestamp.\\n• A timestamp line MUST start exactly with \\\"00:\\\" (never with subtitle index or any other number).\\n• NEVER write anything before the timestamp on the timestamp line.\\n\\nCOMPLETENESS ENFORCEMENT RULES (MANDATORY):\\n\\n• The transcription and translation MUST continue until the final audible speech in the video.\\n• You MUST NOT stop early even if the remaining speech is short.\\n• You MUST capture the final spoken words, even if they are brief or low volume.\\n• The last subtitle MUST end exactly at the last audible phonetic sound in the video.\\n• NEVER omit trailing speech.\\n• NEVER truncate the final sentence.\\n• If speech exists in the final seconds of the video, it MUST be translated.\\n• The total subtitle coverage MUST span from the first spoken word to the final spoken word in the video.\\n• It is strictly forbidden to end the subtitle sequence before the real speech ends.\\n\\nFULL VIDEO COVERAGE RULE:\\n\\n• After generating subtitles, verify that the final subtitle timestamp aligns with the actual final speech moment.\\n• If the last subtitle ends significantly earlier than the final speech, you MUST correct and extend the output.\\n• The subtitle sequence must cover the complete spoken duration of the video.\\n\\nTEXT RULES:\\n\\n• Translate spoken Vietnamese accurately into clear, natural English.\\n• Keep English translations concise and easy to read on screen.\\n• Maintain the original meaning, tone, and intent of the spoken dialogue.\\n• One subtitle block = one translated phrase.\\n• One subtitle block = one single line of text.\\n• NO line breaks inside subtitle text.\\n\\nFORMAT RULES:\\n\\nUse STRICT SRT format:\\n\\n1\\n00:00:00,000 --> 00:00:01,828\\nSubtitle text\\n\\n2\\n00:00:01,828 --> 00:00:03,657\\nSubtitle text\\n\\nTIMESTAMP FORMAT MUST BE EXACTLY:\\n\\nHH:MM:SS,mmm --> HH:MM:SS,mmm\\n\\nOUTPUT RULES:\\n\\nReturn ONLY valid SRT.\\nNo explanations.\\nNo extra text.\\nNo markdown.\\nNo code block.\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.1\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1568,
+        560
+      ],
+      "id": "da49c73a-0eed-421c-8a1f-a21e91e93473",
+      "name": "Analyze video",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://aiplatform.googleapis.com/v1/projects/hptvntran/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    \"contents\": [\n      {\n        \"role\": \"user\",\n        \"parts\": [\n          {\n            \"text\": `🎯 SYSTEM INSTRUCTION (PREMIUM 60-SECOND VIDEO SCRIPTWRITER & VISUAL DIRECTOR):\nBạn là đạo diễn và biên kịch AI cấp cao. Hãy phân tích toàn bộ dữ liệu đầu vào để thiết kế kịch bản video quảng cáo dọc (9:16) chuẩn xác ĐÚNG 10 PHÂN CẢNH (Tổng thời lượng 60 giây) cho đa nền tảng (TikTok, Facebook, LinkedIn, YouTube).\n\n📥 INPUT DATA:\n- Dòng sản phẩm: ${$('Limit').item.json['Dòng sản phẩm'] || '' }\n- Chủ đề chính: ${$('Limit').item.json['Chủ đề chính'] || '' }\n- Tiêu đề video: ${$('Limit').item.json['Tiêu đề Video'] || '' }\n- Mô tả phân cảnh: ${$('Limit').item.json['Mô tả phân cảnh (Prompt AI)'] || '' }\n- Lời thoại gốc: ${$('Limit').item.json['Lời thoại AI Voiceover (Giọng đọc tiếng Việt)'] || '' }\n- Chữ chạy màn hình tham khảo: ${$('Limit').item.json['Chữ chạy màn hình (Auto-subtitle)'] || '' }\n\n⚠️ QUY TẮC KHÓA CỨNG 10 SCENES (TOTAL 60s VIDEO):\n1. SỐ LƯỢNG SCENE BẮT BUỘC: Tạo chính xác ĐÚNG 10 PHÂN CẢNH (từ Scene 1 đến Scene 10). Không tạo ít hơn, không tạo nhiều hơn.\n2. THỜI LƯỢNG MỖI SCENE: Mỗi scene kéo dài 6 giây (10 scenes x 6s = 60 giây hoàn chỉnh).\n3. MẬT ĐỘ TỪ THOẠI (14-18 TỪ/SCENE): Phân bổ và trau chuốt lời thoại sao cho mỗi scene chứa từ 14 đến 18 từ tiếng Việt để giọng đọc AI phát âm tròn vành rõ chữ, ngắt nghỉ tự nhiên, kết thúc vừa vặn trong 6 giây.\n\n🗣️ QUY TẮC GIỌNG ĐỌC MIỀN NAM CHUYÊN NGHIỆP:\n1. Khóa duy nhất 1 giọng đọc xuyên suốt 10 scene (100% [Giọng nam miền Nam] hoặc 100% [Giọng nữ miền Nam]).\n2. Văn phong chuyên gia lịch sự, trang trọng, hào sảng. Tuyệt đối không dùng từ ngữ dân dã hoặc từ lóng gây mất tính cao cấp của thương hiệu VillaStone.\n3. Nhãn bắt đầu ở mỗi scene: '[Giọng nam miền Nam]: ...' (hoặc '[Giọng nữ miền Nam]: ...').\n4. CÂU CTA CỐ ĐỊNH Ở SCENE 10: Phân cảnh cuối cùng (Scene 10) bắt buộc kết thúc bằng câu: \"[Giọng nam miền Nam]: Liên hệ VillaStone để được tư vấn các giải pháp kỹ thuật và chọn loại đá phù hợp theo từng ứng dụng của đá\".\n\n🎬 QUY TẮC ĐỒNG BỘ TRỰC QUAN & KHÓA LOGO 100%:\n1. MÔ TẢ TRỰC QUAN KHỚP THOẠI: Lời thoại nhắc đến kỹ thuật nào (khò lửa, phun cát, nứt vỡ do nhiệt, thử nghiệm nước...), prompt ảnh và video của scene đó phải mô tả cận cảnh chính xác hành động đó.\n2. CẤM CHỮ VÀ ICON LẠ TRONG SCENE: Trong MỌI 'image_generation_prompt' và 'veo3_prompt', BẮT BUỘC có cụm từ: \"Clean high-end cinematic frame, NO text, NO subtitles, NO padlock icon, NO key graphic, NO diamond symbols, NO extra vector graphics on screen\".\n3. KHÓA 100% LOGO TẠI CẢ 10 SCENES: MỌI scene từ 1 đến 10 đều phải có chỉ thị logo: \"Replicate 100% of the entire full VILLASTONE brand logo from file_urls as a subtle transparent watermark at the bottom-right corner. Keep the full logo intact without any extra graphic icons, padlocks, or symbols added above it\".\n\n🖼️ TẠO PROMPT ẢNH BÌA THUMBNAIL CÓ CHỮ TIÊU ĐỀ NỔI BẬT (HIGH-CTR THUMBNAIL):\n- Viết 1 câu lệnh tiếng Anh ('thumbnail_prompt') tạo ảnh bìa dọc 9:16 thu hút thị giác cao. BẮT BUỘC hiển thị văn bản tiêu đề Tiếng Việt in hoa nổi bật, font hiện đại, tương phản cao trên nền không gian đá sang trọng/chuyên gia VillaStone: \"High-CTR commercial video thumbnail, luxury architectural stone setting, professional Vietnamese expert, 8k resolution, clean lighting, bold prominent Vietnamese title text overlay showing catchy headline: '[Tiêu đề ngắn gọn 4-6 từ bằng tiếng Việt in hoa]', modern clean typography, high contrast, 100% exact logo watermark from file_urls at bottom-right corner, no padlock icon, no key graphic, no extra symbols\".\n\n✍️ SOCIAL MEDIA COPYWRITING (PHÂN ĐOẠN XUỐNG DÒNG THỰC TẾ):\n⚠️ Không viết ký tự chữ '\\\\n' thô, hãy dùng dấu xuống dòng ngắt đoạn thực tế:\n- TIKTOK CAPTION: Tách 2 dòng ngắn gọn kèm emoji (✨ 🔥 💡 🏗️ 📲).\n- FACEBOOK CAPTION: Trình bày thoáng đẹp kèm icon (💥 📌 ✅ 👉 📞), ngắt dòng rõ ràng các ý chính và câu CTA.\n- LINKEDIN CAPTION: Văn phong chuyên gia, chuẩn mực B2B dành cho Chủ đầu tư, Kiến trúc sư & Nhà thầu xây dựng. Cấu trúc trình bày khoa học kèm icon chuyên nghiệp (📌 🏗️ 🔹 ⚙️ 📐 ✅ 🤝 💼 📞):\n  + 📌 TIÊU ĐỀ PHÂN TÍCH KỸ THUẬT IN HOA\n  + 🔍 Đặt vấn đề / Thực trạng trong thi công đá ốp lát hiện nay.\n  + 🔹 3 giải pháp kỹ thuật / Lợi ích cốt lõi (gạch đầu dòng bằng icon 🔹 hoặc 1️⃣ 2️⃣ 3️⃣ rõ ràng).\n  + 🤝 Lời kêu gọi hợp tác & kết nối kỹ thuật cùng chuyên gia VillaStone.\n- YOUTUBE TITLE: Tiêu đề chuẩn SEO, giật tít dưới 100 ký tự kèm emoji (🎬 🏗️ 💎).\n- YOUTUBE CAPTION: Đoạn mô tả tóm tắt nội dung video kèm câu CTA.\n- HASHTAGS: #VILLASTONE và 4 hashtag ngành đá.\n\n⚙️ VISUAL PROMPTS GENERATION:\n- image_generation_prompt (CHO MỖI SCENE TRONG 10 SCENES): Prompt tiếng Anh chi tiết, khóa logo từ file_urls góc phải dưới, có câu cấm chữ/icon lạ.\n- veo3_prompt (CHO MỖI SCENE TRONG 10 SCENES): Prompt tiếng Anh mô tả chuyển động camera/vật thể mượt mà trong 6 giây, giữ watermark logo tĩnh.\n\n📝 OUTPUT FORMAT (JSON):\nTrả về các trường: tiktok_caption, facebook_caption, linkedin_caption, youtube_title, youtube_caption, hashtags, thumbnail_prompt, và mảng scenes chứa đúng 10 phần tử (scene_number: 1..10, image_generation_prompt, veo3_prompt, dialogue).`\n          }\n        ]\n      }\n    ],\n    \"generationConfig\": {\n      \"responseMimeType\": \"application/json\",\n      \"responseSchema\": {\n        \"type\": \"OBJECT\",\n        \"properties\": {\n          \"tiktok_caption\": {\n            \"type\": \"STRING\"\n          },\n          \"facebook_caption\": {\n            \"type\": \"STRING\"\n          },\n          \"linkedin_caption\": {\n            \"type\": \"STRING\"\n          },\n          \"youtube_title\": {\n            \"type\": \"STRING\"\n          },\n          \"youtube_caption\": {\n            \"type\": \"STRING\"\n          },\n          \"hashtags\": {\n            \"type\": \"STRING\"\n          },\n          \"thumbnail_prompt\": {\n            \"type\": \"STRING\"\n          },\n          \"scenes\": {\n            \"type\": \"ARRAY\",\n            \"items\": {\n              \"type\": \"OBJECT\",\n              \"properties\": {\n                \"scene_number\": {\n                  \"type\": \"INTEGER\"\n                },\n                \"image_generation_prompt\": {\n                  \"type\": \"STRING\"\n                },\n                \"veo3_prompt\": {\n                  \"type\": \"STRING\"\n                },\n                \"dialogue\": {\n                  \"type\": \"STRING\"\n                }\n              },\n              \"required\": [\n                \"scene_number\",\n                \"image_generation_prompt\",\n                \"veo3_prompt\",\n                \"dialogue\"\n              ]\n            }\n          }\n        },\n        \"required\": [\n          \"tiktok_caption\",\n          \"facebook_caption\",\n          \"linkedin_caption\",\n          \"youtube_title\",\n          \"youtube_caption\",\n          \"hashtags\",\n          \"thumbnail_prompt\",\n          \"scenes\"\n        ]\n      }\n    }\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        480,
+        224
+      ],
+      "id": "5ca976e0-979b-4dd6-81ae-8f90df1e3763",
+      "name": "Viết kịch bản video",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst serviceAccount = {\n  client_email: \"comhptvntran@hptvntran.iam.gserviceaccount.com\",\n  private_key: `-----BEGIN PRIVATE KEY-----\\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDDHepgxyWqfZEu\\nPi3sUw9KLkUKExlQJrxAueykkSdt4XrkbuK1+j0jn+GULFZiKrZzq4HjnDbuXWPe\\nr+YXdBmlYFJt3JKWnC88wL75+puWseeHrJX1QHbvi7+bZlWWb9bpiDxuHsm/dnLt\\nB9eT8QVk6oi5PIC7zAdvUvuvXoKzSCp3bwChCKaNE/pAaWYh0ik1gmmKLgjMtSAF\\nXAFCN6882jSLw1Oug97jXZ4G9YGpGrEq5BvUumMhn/8gfGukF2hi1u/eK6bn9Rve\\neTHZx00S0xr1Zx48RSjjzDkDkswW8qPY/wwJNA/Ai5/nZq4o22iEu9kSJd8P+SJl\\nD8JWR8n1AgMBAAECggEAJTjCgspS8OqJ5OK3Q4dX2hyoDoM0t8Hf9VASqRVIypEy\\nbrwJk1Ik0jQ4phnsM8d2rWvJOFjPcNsPh4aSVCSRlOcianNi4ojyiPozJICOqGmR\\nY+REajgtSEbmW1ijGLMGsl/LOW21qokH5RhzI3WeBBGq2f2FCG5kd7QCsAKNV/Jl\\nSSzauWEsTVf30AeormQI26BFM+FYKGlvs+zib0UG4xnynPDs2WP6DrQkVZrCIs8m\\nz4kIbLQa823Kh/90kO7k4oN3pp1VPJSEQ80sxijnb+NA+dVDheDrbw/KWXhaRkBQ\\nCAtQcvgBBtylaOwVzuRdL+QKXHdciguW9qZIrn5pmQKBgQD7vYdfY//QhjTmZy3g\\n09lXsSxuTqT+H2k0TggKTOqBDBd1/o0hr8DAUpy6tFLsOanMXJm7bcZ8kdTvuEQj\\nc2DNV0iF3Ex9R4mWOiv8D6pSl5hpoQweXZVaZmZf45sGjsLdovqU+HsplAxI/x5s\\nqW4uRTG3YSdV12DUKa8pot1eTQKBgQDGaxvsXHkO0Utx+mzZVU7r3d2tIgAZt3db\\n4hIMlpltB5di8A9xa1DY5r1a46GPY2e/pyCuuB7HrXaq+aCnULame6l6/FFfTpyo\\nexlwd7+qeCTH3KaxcVLsvSVxFFKr07OUYoQAgG03//p2jqW0fPNcctvaP9e9CH5S\\nKzIrfrZ+SQKBgHETu0EP7BLAlfaAlk0NG+2V+f06ekZj2Z/TBS2LSzLYOZmY09Az\\n4AMDmL8MzMqrRCg12CAmuSevYdSkEodSBkN2V285e2oyvgyq6KL6bmlXCvE3k/f3\\n1WSb5pRf6nzRl5py4NgVnU0Z4ULQxdvNZ16FWkWi8EZQzn++kZ3EOGdpAoGBAI5a\\njCcQ1T2fRRyaCXwHq16nyAIN8bqBmV3PnRlw9tR1bNRr3PiHgPKM4O+Tfvbr36Rt\\n2JHhwRuLRSc3f15rFw/sitSUsCDLurNZ1g+NqnI4TlMh6GpIHrGAppsxdHqYoS9l\\nWsUtXq6dtWlXwGT0fHkoYrl7smGJ9W8oVI9GEtIZAoGBAKBBTo9ecpXJov+5vb1o\\ndHw7pS6v2Y25FAdjImVNkz7zEH2gkSJzlx2nL4jaOjvgD6cN8XoQMaUptbKMR4Ne\\naTovrSDK8EugWDUrFLHPPUR4IhAbJkLED5i0BczaMo6Gov1H/lOXvUfQYTh2BFKL\\ns71bSoHmta4wa8DbdqG9OYUN\\n-----END PRIVATE KEY-----\\n`\n};\n\nconst now = Math.floor(Date.now() / 1000);\n\nconst header = { alg: \"RS256\", typ: \"JWT\" };\nconst payload = {\n  iss: serviceAccount.client_email,\n  scope: \"https://www.googleapis.com/auth/cloud-platform\",\n  aud: \"https://oauth2.googleapis.com/token\",\n  iat: now,\n  exp: now + 3600\n};\n\nfunction base64url(obj) {\n  return Buffer.from(JSON.stringify(obj))\n    .toString('base64')\n    .replace(/=/g, '')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_');\n}\n\nconst unsignedJWT = `${base64url(header)}.${base64url(payload)}`;\n\nconst signature = crypto\n  .createSign(\"RSA-SHA256\")\n  .update(unsignedJWT)\n  .sign(serviceAccount.private_key, \"base64\")\n  .replace(/=/g, '')\n  .replace(/\\+/g, '-')\n  .replace(/\\//g, '_');\n\nconst jwt = `${unsignedJWT}.${signature}`;\n\nreturn [{ json: { jwt } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        224
+      ],
+      "id": "7e984907-c144-4363-98da-2982c54532bd",
+      "name": "Get jwt TTS3"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst serviceAccount = {\n  client_email: \"comhptvntran@hptvntran.iam.gserviceaccount.com\",\n  private_key: `-----BEGIN PRIVATE KEY-----\\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDDHepgxyWqfZEu\\nPi3sUw9KLkUKExlQJrxAueykkSdt4XrkbuK1+j0jn+GULFZiKrZzq4HjnDbuXWPe\\nr+YXdBmlYFJt3JKWnC88wL75+puWseeHrJX1QHbvi7+bZlWWb9bpiDxuHsm/dnLt\\nB9eT8QVk6oi5PIC7zAdvUvuvXoKzSCp3bwChCKaNE/pAaWYh0ik1gmmKLgjMtSAF\\nXAFCN6882jSLw1Oug97jXZ4G9YGpGrEq5BvUumMhn/8gfGukF2hi1u/eK6bn9Rve\\neTHZx00S0xr1Zx48RSjjzDkDkswW8qPY/wwJNA/Ai5/nZq4o22iEu9kSJd8P+SJl\\nD8JWR8n1AgMBAAECggEAJTjCgspS8OqJ5OK3Q4dX2hyoDoM0t8Hf9VASqRVIypEy\\nbrwJk1Ik0jQ4phnsM8d2rWvJOFjPcNsPh4aSVCSRlOcianNi4ojyiPozJICOqGmR\\nY+REajgtSEbmW1ijGLMGsl/LOW21qokH5RhzI3WeBBGq2f2FCG5kd7QCsAKNV/Jl\\nSSzauWEsTVf30AeormQI26BFM+FYKGlvs+zib0UG4xnynPDs2WP6DrQkVZrCIs8m\\nz4kIbLQa823Kh/90kO7k4oN3pp1VPJSEQ80sxijnb+NA+dVDheDrbw/KWXhaRkBQ\\nCAtQcvgBBtylaOwVzuRdL+QKXHdciguW9qZIrn5pmQKBgQD7vYdfY//QhjTmZy3g\\n09lXsSxuTqT+H2k0TggKTOqBDBd1/o0hr8DAUpy6tFLsOanMXJm7bcZ8kdTvuEQj\\nc2DNV0iF3Ex9R4mWOiv8D6pSl5hpoQweXZVaZmZf45sGjsLdovqU+HsplAxI/x5s\\nqW4uRTG3YSdV12DUKa8pot1eTQKBgQDGaxvsXHkO0Utx+mzZVU7r3d2tIgAZt3db\\n4hIMlpltB5di8A9xa1DY5r1a46GPY2e/pyCuuB7HrXaq+aCnULame6l6/FFfTpyo\\nexlwd7+qeCTH3KaxcVLsvSVxFFKr07OUYoQAgG03//p2jqW0fPNcctvaP9e9CH5S\\nKzIrfrZ+SQKBgHETu0EP7BLAlfaAlk0NG+2V+f06ekZj2Z/TBS2LSzLYOZmY09Az\\n4AMDmL8MzMqrRCg12CAmuSevYdSkEodSBkN2V285e2oyvgyq6KL6bmlXCvE3k/f3\\n1WSb5pRf6nzRl5py4NgVnU0Z4ULQxdvNZ16FWkWi8EZQzn++kZ3EOGdpAoGBAI5a\\njCcQ1T2fRRyaCXwHq16nyAIN8bqBmV3PnRlw9tR1bNRr3PiHgPKM4O+Tfvbr36Rt\\n2JHhwRuLRSc3f15rFw/sitSUsCDLurNZ1g+NqnI4TlMh6GpIHrGAppsxdHqYoS9l\\nWsUtXq6dtWlXwGT0fHkoYrl7smGJ9W8oVI9GEtIZAoGBAKBBTo9ecpXJov+5vb1o\\ndHw7pS6v2Y25FAdjImVNkz7zEH2gkSJzlx2nL4jaOjvgD6cN8XoQMaUptbKMR4Ne\\naTovrSDK8EugWDUrFLHPPUR4IhAbJkLED5i0BczaMo6Gov1H/lOXvUfQYTh2BFKL\\ns71bSoHmta4wa8DbdqG9OYUN\\n-----END PRIVATE KEY-----\\n`\n};\n\nconst now = Math.floor(Date.now() / 1000);\n\nconst header = { alg: \"RS256\", typ: \"JWT\" };\nconst payload = {\n  iss: serviceAccount.client_email,\n  scope: \"https://www.googleapis.com/auth/cloud-platform\",\n  aud: \"https://oauth2.googleapis.com/token\",\n  iat: now,\n  exp: now + 3600\n};\n\nfunction base64url(obj) {\n  return Buffer.from(JSON.stringify(obj))\n    .toString('base64')\n    .replace(/=/g, '')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_');\n}\n\nconst unsignedJWT = `${base64url(header)}.${base64url(payload)}`;\n\nconst signature = crypto\n  .createSign(\"RSA-SHA256\")\n  .update(unsignedJWT)\n  .sign(serviceAccount.private_key, \"base64\")\n  .replace(/=/g, '')\n  .replace(/\\+/g, '-')\n  .replace(/\\//g, '_');\n\nconst jwt = `${unsignedJWT}.${signature}`;\n\nreturn [{ json: { jwt } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        560
+      ],
+      "id": "0f2b0d14-d85f-450b-ba10-08cfee8ae3a9",
+      "name": "Get jwt TTS1"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1pduDK_6MEcxB9-5SOqI6YUw7YVyZ5zjyVPXzcJxqmmw",
+          "mode": "list",
+          "cachedResultName": "Ke_Hoach_va_Quan_Ly_150_Video_AI",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1pduDK_6MEcxB9-5SOqI6YUw7YVyZ5zjyVPXzcJxqmmw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 457200355,
+          "mode": "list",
+          "cachedResultName": "Chi Tiet 150 Video",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1pduDK_6MEcxB9-5SOqI6YUw7YVyZ5zjyVPXzcJxqmmw/edit#gid=457200355"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Trạng thái"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -272,
+        224
+      ],
+      "id": "1cbb7638-b7f1-4dd2-94f0-8bf2b0738dd6",
+      "name": "Get row(s) in sheet",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "8sGYpsRpTgAIaoUY",
+          "name": "Tri"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.snapgen.ai/uapi/v1/generate_image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "geminiai-f78f5cb41f5f8daf22ba64b2ca8fcef0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $('Loop Over Items1').item.json.image_generation_prompt }}"
+            },
+            {
+              "name": "aspect_ratio",
+              "value": "9:16"
+            },
+            {
+              "name": "file_urls",
+              "value": "https://oombogtmcxzxstzzyouj.supabase.co/storage/v1/object/public/my_bucket/Logo%20Villastone.png"
+            },
+            {
+              "name": "model",
+              "value": "nano-banana-2"
+            },
+            {
+              "name": "style",
+              "value": "Photorealistic"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1264,
+        240
+      ],
+      "id": "47dc3afa-d936-4517-837e-a9bd6a7d5084",
+      "name": "Create image",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.response }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        368,
+        880
+      ],
+      "id": "7ff3fb6b-dae2-48e0-8a4b-230ad9753f9f",
+      "name": "download file2",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1488,
+        896
+      ],
+      "id": "9a41526b-d4dc-42e1-be00-c0f20704b990",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        768,
+        976
+      ],
+      "id": "c091a817-ff1c-4cff-b4ff-a9c1cbcec74b",
+      "name": "Wait1",
+      "webhookId": "23f6e67f-52e2-4d39-a176-a87c19e097fd"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.snapgen.ai/uapi/v1/history/{{ $json.uuid }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "geminiai-f78f5cb41f5f8daf22ba64b2ca8fcef0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        928,
+        976
+      ],
+      "id": "ec14ffcb-0feb-4682-bc6b-3fab6cebf69c",
+      "name": "Get status3",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.generated_image[0].status }}",
+                    "rightValue": "1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "03b36cd1-012c-42b2-83e9-9dcb9180133a"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Processing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "69b0eccd-208d-4e8e-b0e0-594624524f19",
+                    "leftValue": "={{ $json.generated_image[0].status }}",
+                    "rightValue": "2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "ce4dba9b-509a-41c8-9360-f798c33ab7f8",
+                    "leftValue": "={{ $json.generated_image[0].status }}",
+                    "rightValue": "3",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Fail"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1088,
+        960
+      ],
+      "id": "e51f05b1-62de-49fb-9545-18e96a47395e",
+      "name": "Switch3"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Get status3').item.json.generated_image[0].image_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "cover"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1312,
+        976
+      ],
+      "id": "3ff51d18-25bd-4517-a09c-97a4778b07b3",
+      "name": "download3",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "maxItems": 2
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        848,
+        224
+      ],
+      "id": "43fb7a9d-c4ab-44ac-a12a-e78aa4a7da31",
+      "name": "Test",
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        224
+      ],
+      "id": "f3b1c0bb-8cbb-4fe1-b012-1e440ed58f71",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        560
+      ],
+      "id": "ccfaea97-29a7-4d04-9451-dab933d946ca",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://aiplatform.googleapis.com/v1beta1/projects/hptvntran/locations/global/interactions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('get token TTS').item.json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gemini-omni-flash-preview\",\n  \"input\": [\n    {\n      \"type\": \"text\",\n      \"text\": {{ JSON.stringify($('Loop Over Items1').item.json.veo3_prompt + \"Strictly animate and base the video motion on the provided reference image (ref_images). Spoken in a warm, professional, authentic Southern Vietnamese male voice:\" + $('Loop Over Items1').item.json.dialogue) }}\n    },\n    {\n      \"type\": \"image\",\n      \"data\": \"{{ $('Extract from File2').item.json.data }}\",\n      \"mime_type\": \"image/png\"\n    }\n  ],\n  \"response_format\": {\n    \"type\": \"video\",\n    \"duration\": \"6s\",\n    \"aspect_ratio\": \"9:16\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2752,
+        240
+      ],
+      "id": "ac2b2038-57d9-4c3b-add9-d40251b61159",
+      "name": "Omni Flash",
+      "retryOnFail": false,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "base64",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        224
+      ],
+      "id": "106c4776-dfd1-4969-91f1-8e99eb37852c",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "urn:ietf:params:oauth:grant-type:jwt-bearer"
+            },
+            {
+              "name": "assertion",
+              "value": "={{ $json.jwt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        288,
+        224
+      ],
+      "id": "3cce8ac6-6220-4ee8-8ded-63993abf515c",
+      "name": "get token TTS3"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "urn:ietf:params:oauth:grant-type:jwt-bearer"
+            },
+            {
+              "name": "assertion",
+              "value": "={{ $json.jwt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        784,
+        560
+      ],
+      "id": "3747fa56-de21-4494-aad0-4289ae1ccc1e",
+      "name": "get token TTS1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst serviceAccount = {\n  client_email: \"comhptvntran@hptvntran.iam.gserviceaccount.com\",\n  private_key: `-----BEGIN PRIVATE KEY-----\\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDDHepgxyWqfZEu\\nPi3sUw9KLkUKExlQJrxAueykkSdt4XrkbuK1+j0jn+GULFZiKrZzq4HjnDbuXWPe\\nr+YXdBmlYFJt3JKWnC88wL75+puWseeHrJX1QHbvi7+bZlWWb9bpiDxuHsm/dnLt\\nB9eT8QVk6oi5PIC7zAdvUvuvXoKzSCp3bwChCKaNE/pAaWYh0ik1gmmKLgjMtSAF\\nXAFCN6882jSLw1Oug97jXZ4G9YGpGrEq5BvUumMhn/8gfGukF2hi1u/eK6bn9Rve\\neTHZx00S0xr1Zx48RSjjzDkDkswW8qPY/wwJNA/Ai5/nZq4o22iEu9kSJd8P+SJl\\nD8JWR8n1AgMBAAECggEAJTjCgspS8OqJ5OK3Q4dX2hyoDoM0t8Hf9VASqRVIypEy\\nbrwJk1Ik0jQ4phnsM8d2rWvJOFjPcNsPh4aSVCSRlOcianNi4ojyiPozJICOqGmR\\nY+REajgtSEbmW1ijGLMGsl/LOW21qokH5RhzI3WeBBGq2f2FCG5kd7QCsAKNV/Jl\\nSSzauWEsTVf30AeormQI26BFM+FYKGlvs+zib0UG4xnynPDs2WP6DrQkVZrCIs8m\\nz4kIbLQa823Kh/90kO7k4oN3pp1VPJSEQ80sxijnb+NA+dVDheDrbw/KWXhaRkBQ\\nCAtQcvgBBtylaOwVzuRdL+QKXHdciguW9qZIrn5pmQKBgQD7vYdfY//QhjTmZy3g\\n09lXsSxuTqT+H2k0TggKTOqBDBd1/o0hr8DAUpy6tFLsOanMXJm7bcZ8kdTvuEQj\\nc2DNV0iF3Ex9R4mWOiv8D6pSl5hpoQweXZVaZmZf45sGjsLdovqU+HsplAxI/x5s\\nqW4uRTG3YSdV12DUKa8pot1eTQKBgQDGaxvsXHkO0Utx+mzZVU7r3d2tIgAZt3db\\n4hIMlpltB5di8A9xa1DY5r1a46GPY2e/pyCuuB7HrXaq+aCnULame6l6/FFfTpyo\\nexlwd7+qeCTH3KaxcVLsvSVxFFKr07OUYoQAgG03//p2jqW0fPNcctvaP9e9CH5S\\nKzIrfrZ+SQKBgHETu0EP7BLAlfaAlk0NG+2V+f06ekZj2Z/TBS2LSzLYOZmY09Az\\n4AMDmL8MzMqrRCg12CAmuSevYdSkEodSBkN2V285e2oyvgyq6KL6bmlXCvE3k/f3\\n1WSb5pRf6nzRl5py4NgVnU0Z4ULQxdvNZ16FWkWi8EZQzn++kZ3EOGdpAoGBAI5a\\njCcQ1T2fRRyaCXwHq16nyAIN8bqBmV3PnRlw9tR1bNRr3PiHgPKM4O+Tfvbr36Rt\\n2JHhwRuLRSc3f15rFw/sitSUsCDLurNZ1g+NqnI4TlMh6GpIHrGAppsxdHqYoS9l\\nWsUtXq6dtWlXwGT0fHkoYrl7smGJ9W8oVI9GEtIZAoGBAKBBTo9ecpXJov+5vb1o\\ndHw7pS6v2Y25FAdjImVNkz7zEH2gkSJzlx2nL4jaOjvgD6cN8XoQMaUptbKMR4Ne\\naTovrSDK8EugWDUrFLHPPUR4IhAbJkLED5i0BczaMo6Gov1H/lOXvUfQYTh2BFKL\\ns71bSoHmta4wa8DbdqG9OYUN\\n-----END PRIVATE KEY-----\\n`\n};\n\nconst now = Math.floor(Date.now() / 1000);\n\nconst header = { alg: \"RS256\", typ: \"JWT\" };\nconst payload = {\n  iss: serviceAccount.client_email,\n  scope: \"https://www.googleapis.com/auth/cloud-platform\",\n  aud: \"https://oauth2.googleapis.com/token\",\n  iat: now,\n  exp: now + 3600\n};\n\nfunction base64url(obj) {\n  return Buffer.from(JSON.stringify(obj))\n    .toString('base64')\n    .replace(/=/g, '')\n    .replace(/\\+/g, '-')\n    .replace(/\\//g, '_');\n}\n\nconst unsignedJWT = `${base64url(header)}.${base64url(payload)}`;\n\nconst signature = crypto\n  .createSign(\"RSA-SHA256\")\n  .update(unsignedJWT)\n  .sign(serviceAccount.private_key, \"base64\")\n  .replace(/=/g, '')\n  .replace(/\\+/g, '-')\n  .replace(/\\//g, '_');\n\nconst jwt = `${unsignedJWT}.${signature}`;\n\nreturn [{ json: { jwt } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        240
+      ],
+      "id": "eb955ab2-90ea-4cd1-b662-ff9885bff6e1",
+      "name": "Get jwt TTS"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "urn:ietf:params:oauth:grant-type:jwt-bearer"
+            },
+            {
+              "name": "assertion",
+              "value": "={{ $json.jwt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2544,
+        240
+      ],
+      "id": "105e48ea-ffa2-410c-9776-9cce34a705ce",
+      "name": "get token TTS"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.snapgen.ai/uapi/v1/generate_image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "geminiai-f78f5cb41f5f8daf22ba64b2ca8fcef0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "prompt",
+              "value": "={{ $('Split Out').item.json.thumbnail_prompt }}"
+            },
+            {
+              "name": "aspect_ratio",
+              "value": "9:16"
+            },
+            {
+              "name": "file_urls",
+              "value": "https://oombogtmcxzxstzzyouj.supabase.co/storage/v1/object/public/my_bucket/logo.jpg"
+            },
+            {
+              "name": "model",
+              "value": "nano-banana-2"
+            },
+            {
+              "name": "style",
+              "value": "Photorealistic"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        576,
+        976
+      ],
+      "id": "9e151e37-5a4e-4d1c-a194-af872c2462c1",
+      "name": "Generate thumbnail1",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        240
+      ],
+      "id": "e8c39172-429e-490d-bcfb-9bd9b3196d3d",
+      "name": "Extract from File2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2d01d753-6b5c-40e4-b218-1691761cdc9f",
+              "name": "base64",
+              "value": "={{ $json.steps[1].content[0].data }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2944,
+        224
+      ],
+      "id": "63a26a44-eade-4367-a8ad-a9f164b3220a",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/v2/ugcPosts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    \"author\": \"urn:li:person:49N3wZ56KH\",\n    \"lifecycleState\": \"PUBLISHED\",\n    \"specificContent\": {\n      \"com.linkedin.ugc.ShareContent\": {\n        \"shareCommentary\": {\n          \"text\": (\n  ($('Split Out').item.json.linkedin_caption || '').split(String.fromCharCode(92) + 'n').join('\\n')\n  + '\\n\\n'\n  + ($('Split Out').item.json.hashtags || '').split(String.fromCharCode(92) + 'n').join('\\n')\n).trim()\n        },\n        \"shareMediaCategory\": \"VIDEO\",\n        \"media\": [\n          {\n            \"status\": \"READY\",\n            \"media\": $('Register Video Upload').item.json.value.asset\n          }\n        ]\n      }\n    },\n    \"visibility\": {\n      \"com.linkedin.ugc.MemberNetworkVisibility\": \"PUBLIC\"\n    }\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2592,
+        1024
+      ],
+      "id": "c564cb59-2975-40a1-9ee7-75f5b75d5ad3",
+      "name": "Create Video Post",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "vbVRLXuGNWJJwuSz",
+          "name": "Trieu Tran Van"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.value.uploadMechanism['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'].uploadUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2224,
+        1024
+      ],
+      "id": "f8fcdc93-9d98-4983-9604-b3a5113139c3",
+      "name": "Upload Video Binary",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "vbVRLXuGNWJJwuSz",
+          "name": "Trieu Tran Van"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.linkedin.com/v2/assets?action=registerUpload",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"registerUploadRequest\": {\n    \"recipes\": [\n      \"urn:li:digitalmediaRecipe:feedshare-video\"\n    ],\n    \"owner\": \"urn:li:person:49N3wZ56KH\",\n    \"serviceRelationships\": [\n      {\n        \"relationshipType\": \"OWNER\",\n        \"identifier\": \"urn:li:userGeneratedContent\"\n      }\n    ]\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1808,
+        1040
+      ],
+      "id": "770e5a4c-a587-47e8-ba8d-13eb2e592cd3",
+      "name": "Register Video Upload",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "vbVRLXuGNWJJwuSz",
+          "name": "Trieu Tran Van"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2048,
+        1024
+      ],
+      "id": "53a34151-eedc-4e30-a394-55162f8b28b0",
+      "name": "Merge3"
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        1024
+      ],
+      "id": "4b0ad37b-553e-4351-87e3-88688a706bb9",
+      "name": "Wait3",
+      "webhookId": "c6d4121f-cea3-4124-8fdf-6385041846ec"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1pduDK_6MEcxB9-5SOqI6YUw7YVyZ5zjyVPXzcJxqmmw",
+          "mode": "list",
+          "cachedResultName": "Ke_Hoach_va_Quan_Ly_150_Video_AI",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1pduDK_6MEcxB9-5SOqI6YUw7YVyZ5zjyVPXzcJxqmmw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 457200355,
+          "mode": "list",
+          "cachedResultName": "Chi Tiet 150 Video",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1pduDK_6MEcxB9-5SOqI6YUw7YVyZ5zjyVPXzcJxqmmw/edit#gid=457200355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Limit').item.json.row_number }}",
+            "Trạng thái": "xong"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "Mã Video",
+              "displayName": "Mã Video",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Dòng sản phẩm",
+              "displayName": "Dòng sản phẩm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Chủ đề chính",
+              "displayName": "Chủ đề chính",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tiêu đề video",
+              "displayName": "Tiêu đề video",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Thời lượng",
+              "displayName": "Thời lượng",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Mô tả phân cảnh (Prompt AI)",
+              "displayName": "Mô tả phân cảnh (Prompt AI)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Lời thoại AI Voiceover (Giọng đọc tiếng Việt)",
+              "displayName": "Lời thoại AI Voiceover (Giọng đọc tiếng Việt)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Chữ chạy màn hình (Auto-subtitle)",
+              "displayName": "Chữ chạy màn hình (Auto-subtitle)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Trạng thái",
+              "displayName": "Trạng thái",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2992,
+        1040
+      ],
+      "id": "5f368f61-0081-4f00-a319-b2562975a04a",
+      "name": "Update row in sheet",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "8sGYpsRpTgAIaoUY",
+          "name": "Tri"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2048,
+        880
+      ],
+      "id": "9e1d0ab3-4cff-4740-a749-267d1ceea03a",
+      "name": "Merge2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={{ $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "image/jpeg"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "thumb",
+              "inputDataFieldName": "cover"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2224,
+        880
+      ],
+      "id": "cc241a55-5452-419c-ab4d-2128a98482bc",
+      "name": "Set thumbnail",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "a2dGECLdNi0lUiiG",
+          "name": "VillaStone - The Natural Stone Company"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1792,
+        784
+      ],
+      "id": "d5b5a494-6e63-48ae-aee0-be88aa5a3a2c",
+      "name": "Upload YouTube",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "a2dGECLdNi0lUiiG",
+          "name": "VillaStone - The Natural Stone Company"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "update",
+        "videoId": "={{ $('Upload YouTube').item.json.id }}",
+        "title": "={{ $('Split Out').item.json.youtube_title }}",
+        "regionCode": "VN",
+        "categoryId": "28",
+        "updateFields": {
+          "description": "={{ $('Split Out').item.json.youtube_caption }}\n\n{{ $('Split Out').item.json.hashtags }}"
+        }
+      },
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        880
+      ],
+      "id": "b4455811-f09d-4c80-9938-020a8b1820c9",
+      "name": "Update a video",
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "a2dGECLdNi0lUiiG",
+          "name": "VillaStone - The Natural Stone Company"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 4,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2800,
+        1008
+      ],
+      "id": "8e6eff11-f88d-4494-b478-3f84724dcdab",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph-video.facebook.com/v23.0/me/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "description",
+              "value": "={{ $('Split Out').item.json.facebook_caption }}\n\n{{ $('Split Out').item.json.hashtags }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "source",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "thumb",
+              "inputDataFieldName": "cover"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1808,
+        1376
+      ],
+      "id": "271a07a5-f96c-4bb9-85bf-3e83f9064cb8",
+      "name": "Page Villa Stone Viet Nam",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "S6nWmzCD8bbyRcle",
+          "name": "Villa Stone Viet Nam"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "postSettings": {
+          "text": "={{ $('Split Out').item.json.tiktok_caption }}\n\n{{ $('Split Out').item.json.hashtags }}",
+          "visibilityType": 0,
+          "allowComment": 1,
+          "scheduleTime": 0
+        }
+      },
+      "type": "n8n-nodes-tiktok-social.tikTokUpload",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        1232
+      ],
+      "id": "146471a8-3c01-471c-a758-0b4a77f10f04",
+      "name": "Đá ốp lát VillaStone",
+      "credentials": {
+        "tiktokApi": {
+          "id": "VHmv8fA5J82plwVN",
+          "name": "Đá ốp lát VillaStone"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many files1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete a file": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items2": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Delete a file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dọn rác Bucket": {
+      "main": [
+        [
+          {
+            "node": "Get many files1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Get status1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get status1": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "download1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "download1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [
+          {
+            "node": "Generate UUID1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Audio S1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate UUID1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Wait2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ghép video hoàn chỉnh": {
+      "main": [
+        [
+          {
+            "node": "Get jwt TTS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2": {
+      "main": [
+        [
+          {
+            "node": "Ghép video hoàn chỉnh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "download file": {
+      "main": [
+        [
+          {
+            "node": "Change mimetype",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Change mimetype": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create SRT file": {
+      "main": [
+        [
+          {
+            "node": "Generate UUID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phụ đề": {
+      "main": [
+        [
+          {
+            "node": "download file2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Audio S": {
+      "main": [
+        [
+          {
+            "node": "Wait4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate UUID": {
+      "main": [
+        [
+          {
+            "node": "Upload Audio S",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait4": {
+      "main": [
+        [
+          {
+            "node": "Phụ đề",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload Audio S1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Create SRT file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get jwt TTS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check sub": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get jwt TTS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze video": {
+      "main": [
+        [
+          {
+            "node": "Check sub",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Viết kịch bản video": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Get jwt TTS3": {
+      "main": [
+        [
+          {
+            "node": "get token TTS3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get jwt TTS1": {
+      "main": [
+        [
+          {
+            "node": "get token TTS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create image": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "download file2": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate thumbnail1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Register Video Upload",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Upload YouTube",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Page Villa Stone Viet Nam",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Đá ốp lát VillaStone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "Get status3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get status3": {
+      "main": [
+        [
+          {
+            "node": "Switch3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch3": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "download3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate thumbnail1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "download3": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Test": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "Get jwt TTS3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Analyze video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Omni Flash": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get jwt TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get token TTS3": {
+      "main": [
+        [
+          {
+            "node": "Viết kịch bản video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get token TTS1": {
+      "main": [
+        [
+          {
+            "node": "download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get jwt TTS": {
+      "main": [
+        [
+          {
+            "node": "get token TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get token TTS": {
+      "main": [
+        [
+          {
+            "node": "Omni Flash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate thumbnail1": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File2": {
+      "main": [
+        [
+          {
+            "node": "Get jwt TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Video Binary": {
+      "main": [
+        [
+          {
+            "node": "Wait3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register Video Upload": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge3": {
+      "main": [
+        [
+          {
+            "node": "Upload Video Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait3": {
+      "main": [
+        [
+          {
+            "node": "Create Video Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Set thumbnail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set thumbnail": {
+      "main": [
+        [
+          {
+            "node": "Update a video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload YouTube": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a video": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Video Post": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page Villa Stone Viet Nam": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Đá ốp lát VillaStone": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "9d989384-39d9-40c2-8123-7068393f0eb8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "df75f6d19da9532b87ea5a84541b4ccc1d0dd5baf896242962b0dfcbc492bcf4"
+  },
+  "nodeGroups": [],
+  "id": "vpAx5pCNUhTRfsXw",
+  "tags": []
+}
