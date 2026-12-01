@@ -1,45 +1,48 @@
-# Bộ workflow n8n
+# Hệ thống AI Automation & Multi-Agent Workflows (n8n)
 
-Kho lưu trữ các workflow n8n phục vụ chăm sóc khách hàng trên Facebook Messenger và tự động tạo, đăng video lên nhiều nền tảng.
+Kho lưu trữ các kiến trúc workflow tự động hóa ứng dụng AI (n8n, LangChain, LLM APIs, Redis, S3/MinIO) phục vụ chăm sóc khách hàng đa phương thức và sản xuất, phân phối nội dung đa nền tảng.
 
-## Danh sách workflow
+---
 
-| Workflow | Mô tả |
-| --- | --- |
-| [`Workflow chatbot fanpage Facebook.json`](<Workflow chatbot fanpage Facebook.json>) | Chatbot cho fanpage Nhà Máy Xốp: nhận sự kiện Messenger qua webhook, xử lý nội dung bằng AI, lưu ngữ cảnh hội thoại và gửi phản hồi. Workflow có các nhánh xử lý văn bản và hình ảnh. |
-| [`Workflow tạo video tự động đăng đa nền tảng.json`](<Workflow tạo video tự động đăng đa nền tảng.json>) | Đọc dữ liệu từ Google Sheets, hỗ trợ tạo nội dung và tư liệu video, ghép video/phụ đề, lưu trữ trên S3 và đăng lên LinkedIn, YouTube, Facebook Page và TikTok. Workflow có lịch chạy chính lúc 05:45 và một lịch dọn dữ liệu trên bucket. |
+## Tổng quan Dự án & Sản phẩm Triển khai Thực tế
 
-## Ảnh workflow
+| Dự án / Workflow | Kiến trúc & Điểm nhấn Kỹ thuật | Kênh Triển khai Thực tế (Live Production) |
+| :--- | :--- | :--- |
+| **1. Hệ thống Tự động Tạo & Đăng tải Video Đa nền tảng**<br>[`Workflow tạo video tự động đăng đa nền tảng.json`](<Workflow tạo video tự động đăng đa nền tảng.json>) | • Đọc dữ liệu kịch bản từ Google Sheets, tự động hóa quy trình tạo nội dung, hình ảnh, giọng đọc (TTS) và phụ đề bằng AI.<br>• Gọi dịch vụ xử lý media (FFmpeg) qua HTTP để ghép nối video/audio và lưu trữ trên S3/MinIO.<br>• Lập lịch tự động xuất bản (05:45 hàng ngày) và dọn dẹp dữ liệu bucket định kỳ. | • [YouTube Shorts (`@villastonevn`)](https://youtube.com/@villastonevn/shorts)<br>• [TikTok (`@vn.villastone`)](https://tiktok.com/@vn.villastone)<br>• [Facebook Page (`villastone.vn`)](https://facebook.com/villastone.vn)<br>• [LinkedIn (`tranvantrieuvillastonegroup`)](https://linkedin.com/in/tranvantrieuvillastonegroup) |
+| **2. Hệ thống Chatbot AI Đa phương thức (Fanpage)**<br>[`Workflow chatbot fanpage Facebook.json`](<Workflow chatbot fanpage Facebook.json>) | • Tiếp nhận sự kiện Messenger qua Webhook, xử lý đa phương thức (văn bản, hình ảnh, giọng nói) với LangChain Agent.<br>• **Tối ưu trạng thái & chi phí:** Dùng Redis làm bộ đệm gom nhóm tin nhắn gửi liên tiếp (độ trễ 10s) để giảm số lần gọi LLM và tự động tạm dừng bot khi Admin phản hồi.<br>• Truy xuất danh mục sản phẩm từ Google Drive và gửi băng chuyền ảnh (Carousel) qua Facebook Graph API. | • [Facebook Fanpage (`xuongxopthp`)](https://facebook.com/xuongxopthp) |
 
-### Chatbot fanpage Facebook
+---
 
-![Sơ đồ workflow chatbot fanpage Facebook](<Workflow chatbot fanpage Facebook.png>)
+## Kiến trúc Luồng xử lý (Workflow Architecture)
 
-### Tạo video và đăng đa nền tảng
-
+### 1. Hệ thống Tạo Video & Xuất bản Đa nền tảng
 ![Sơ đồ workflow tạo video tự động](<Workflow tạo video tự động đăng đa nền tảng.png>)
 
-## Yêu cầu và tích hợp
+### 2. Hệ thống Chatbot AI Chăm sóc Khách hàng
+![Sơ đồ workflow chatbot fanpage Facebook](<Workflow chatbot fanpage Facebook.png>)
 
-Các workflow cần một instance n8n tương thích với phiên bản node được dùng trong file export. Tùy workflow, bạn cần cấu hình:
+---
 
-- **Chatbot:** Facebook Graph API/Messenger, OpenAI, PostgreSQL, Google Drive và Redis. Một số nhánh dùng các node LangChain và node Code có nạp thư viện Redis.
-- **Tạo video:** Google Sheets, S3-compatible storage, LinkedIn, YouTube, Facebook Graph API và TikTok; cùng các API/dịch vụ HTTP để tạo nội dung, hình ảnh, giọng nói, phụ đề và xử lý video. Workflow gọi dịch vụ FFmpeg/caption riêng qua HTTP.
-- **Node cộng đồng:** workflow video có node TikTok; hãy cài đúng community node trong n8n trước khi import hoặc kích hoạt workflow.
+## Công nghệ & Tích hợp Hệ thống
 
-Bạn cũng cần chuẩn bị tài khoản, API key/token, thông tin bucket, bảng tính và các URL dịch vụ tương ứng. Tạo thông tin xác thực trong **Credentials** của n8n, sau đó gán chúng cho các node; cập nhật các ID, URL và cấu hình riêng của môi trường trong workflow khi cần.
+* **AI & Orchestration:** n8n, LangChain Agents, OpenAI / Gemini APIs, Structured JSON Output.
+* **Database & Caching:** Redis (Message Debouncing & State Management), PostgreSQL (Conversation Memory), Google Sheets.
+* **Storage & Media Processing:** S3-compatible Storage (MinIO), FFmpeg Service (qua HTTP API), Google Drive API.
+* **Social & Messaging APIs:** Facebook Graph API (Messenger & Page Publishing), YouTube Data API, TikTok API (Community Node), LinkedIn API.
 
-## Cài đặt
+---
 
-1. Tải file JSON của workflow cần dùng về máy.
-2. Trong n8n, chọn **Import from File** và nhập file JSON.
-3. Mở workflow, cấu hình Credentials và kiểm tra các URL, webhook, bảng tính, bucket cùng các dịch vụ bên ngoài.
-4. Chạy thử từng nhánh với dữ liệu mẫu; xác nhận webhook và lịch chạy theo múi giờ của instance n8n.
-5. Chỉ kích hoạt workflow sau khi xác minh các node và quyền truy cập cần thiết.
+## Hướng dẫn Cài đặt & Triển khai
 
-## Lưu ý bảo mật và vận hành
+1. **Import Workflow:** Tải file `.json` tương ứng, mở n8n và chọn **Import from File**.
+2. **Cài đặt Community Nodes:** Với workflow xuất bản video, cần cài đặt thêm community node hỗ trợ **TikTok** trong phần *Settings > Community Nodes* của n8n trước khi kích hoạt.
+3. **Cấu hình Credentials:** Tạo các thông tin xác thực bảo mật trong mục **Credentials** của n8n (OpenAI/Gemini, Facebook Graph API, Google Drive/Sheets, Redis, PostgreSQL, S3/MinIO, YouTube, LinkedIn) và gán vào từng node tương ứng.
+4. **Cấu hình Môi trường:** Cập nhật các tham số định danh (Sheet ID, Bucket name, Webhook URL, HTTP endpoint của dịch vụ FFmpeg) và kiểm tra cấu hình **Timezone** của instance n8n để đảm bảo lịch chạy (Cron) chính xác.
+5. **Kiểm thử (Testing):** Chạy thử nghiệm từng nhánh xử lý với dữ liệu mẫu để xác minh luồng dữ liệu và xử lý ngoại lệ trước khi bật chế độ **Active**.
 
-- File export chatbot hiện có thông tin xác thực/khóa truy cập được nhúng trực tiếp trong cấu hình. Hãy thu hồi hoặc thay mới các giá trị đó trước khi dùng/chia sẻ workflow, rồi chuyển sang Credentials hoặc cơ chế quản lý secret an toàn. Không đưa giá trị bí mật vào README.
-- Workflow chatbot có một số node đang bị vô hiệu hóa. Hãy xem lại trạng thái và kết nối của từng node trước khi bật các nhánh tương ứng.
-- Lịch chạy video phụ thuộc múi giờ của n8n. Kiểm tra cấu hình **Timezone** của instance nếu cần chạy vào giờ địa phương khác.
-- Các dịch vụ ngoài (AI, lưu trữ, tạo nội dung và xử lý video) có thể cần gói dịch vụ, giới hạn sử dụng hoặc cấu hình mạng riêng.
+---
+
+## Lưu ý Bảo mật & Vận hành
+
+* **Quản lý Secret:** Toàn bộ API Key, Access Token và thông tin kết nối cơ sở dữ liệu cần được quản lý tập trung qua tính năng **Credentials** hoặc biến môi trường (Environment Variables) của n8n, tuyệt đối không lưu cứng (hardcode) trong cấu hình node.
+* **Kiểm soát luồng:** Một số nhánh phụ trợ trong workflow Chatbot có thể đang ở trạng thái tạm tắt (Disabled) để phục vụ mục đích kiểm thử — cần rà soát kỹ logic kết nối trước khi đưa vào vận hành chính thức.
